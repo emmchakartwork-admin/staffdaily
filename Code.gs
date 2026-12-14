@@ -1,8 +1,7 @@
 /**
- * EMMCHAK FORMULATION PVT. LTD. - Staff Attendance Web App
- * Keep browser JavaScript in code.html. Do not paste localStorage code here.
- * Create/deploy this project as a Web app: Execute as Me; choose the access
- * level appropriate for your office. Bind this script to the target spreadsheet.
+ * EMMCHAK FORMULATION PVT. LTD. — Google Sheets API for the GitHub Pages portal.
+ * Bind this Apps Script to the target Google Sheet and run setupSpreadsheet() once.
+ * Deploy as Web app: Execute as Me; grant access appropriate for your staff.
  */
 const TAB_HEADERS = {
   Staff: ['ID', 'Name', 'Department', 'Active'],
@@ -12,23 +11,35 @@ const TAB_HEADERS = {
   WorkTasks: ['ID', 'Title', 'DueDate', 'Status', 'AssignedTo', 'CreatedAt']
 };
 
+function setupSpreadsheet() {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  if (!ss) throw new Error('Open this Apps Script from the target Google Sheet using Extensions > Apps Script.');
+  PropertiesService.getScriptProperties().setProperty('SPREADSHEET_ID', ss.getId());
+  ensureTabs_(ss);
+  return 'Connected to spreadsheet: ' + ss.getName();
+}
+
+function getSpreadsheet_() {
+  const props = PropertiesService.getScriptProperties();
+  const id = props.getProperty('SPREADSHEET_ID');
+  if (id) return SpreadsheetApp.openById(id);
+  const active = SpreadsheetApp.getActiveSpreadsheet();
+  if (!active) throw new Error('Spreadsheet not configured. Open Apps Script from your Google Sheet and run setupSpreadsheet() once.');
+  props.setProperty('SPREADSHEET_ID', active.getId());
+  return active;
+}
+
 function doGet(e) {
-  // ?api=1 returns spreadsheet data; normal URL serves the dashboard.
   if (e && e.parameter && e.parameter.api === '1') {
     try { return jsonResponse_(getWorkspaceData_(), e.parameter.callback); }
     catch (err) { return jsonResponse_({ ok: false, error: String(err && err.message ? err.message : err) }, e.parameter.callback); }
   }
-  return HtmlService.createTemplateFromFile('index').evaluate()
-    .setTitle('Emmchak Formulation Pvt. Ltd. | Staff Attendance')
-    .setXFrameOptionsMode(HtmlService.XFrameOptionsMode.ALLOWALL);
-}
-
-function include(filename) {
-  return HtmlService.createHtmlOutputFromFile(filename).getContent();
+  return ContentService.createTextOutput('Emmchak StaffDaily Sheets API is running. Use ?api=1 for a data connection test.')
+    .setMimeType(ContentService.MimeType.TEXT);
 }
 
 function getWorkspaceData_() {
-  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const ss = getSpreadsheet_();
   ensureTabs_(ss);
   const staff = readObjects_(ss.getSheetByName('Staff')).map(r => ({
     id: String(r.ID || ''), name: String(r.Name || ''),
@@ -55,7 +66,9 @@ function getWorkspaceData_() {
     id: String(r.ID || ''), title: String(r.Title || ''), dueDate: dateKey_(r.DueDate),
     status: String(r.Status || 'Pending'), assignedTo: String(r.AssignedTo || ''), createdAt: String(r.CreatedAt || '')
   }));
-  return { staff, records, quotes, notes, tasks };
+  const props = PropertiesService.getScriptProperties();
+  const attendanceCount = Object.keys(records).reduce((n, date) => n + Object.keys(records[date] || {}).length, 0);
+  return { staff, records, quotes, notes, tasks, meta: { lastSavedAt: props.getProperty('LAST_SAVED_AT') || '', counts: { staff: staff.length, attendance: attendanceCount, quotes: quotes.length, notes: notes.length, tasks: tasks.length } } };
 }
 
 function doGetData_() { return getWorkspaceData_(); }
@@ -67,34 +80,37 @@ function getWorkspaceData() {
 
 /** Save all dashboard data to the bound Google spreadsheet. */
 function saveWorkspace(payload) {
+  const lock = LockService.getScriptLock();
+  if (!lock.tryLock(20000)) return { ok: false, error: 'Another save is in progress. Please try again.' };
   try {
     if (!payload || typeof payload !== 'object') throw new Error('Invalid attendance data.');
-    const ss = SpreadsheetApp.getActiveSpreadsheet();
-    if (!ss) throw new Error('No spreadsheet is bound. Open Apps Script from Extensions > Apps Script in your Google Sheet.');
+    const ss = getSpreadsheet_();
     ensureTabs_(ss);
-
     const staff = Array.isArray(payload.staff) ? payload.staff : [];
-    writeRows_(ss.getSheetByName('Staff'), staff.map(s => [s.id || '', s.name || '', s.dept || '', s.active !== false]));
     const staffById = {};
     staff.forEach(s => { staffById[String(s.id)] = String(s.name || ''); });
-
+    writeRows_(ss.getSheetByName('Staff'), staff.map(s => [s.id || '', s.name || '', s.dept || '', s.active !== false]));
     const attendanceRows = [];
     Object.keys(payload.records || {}).sort().forEach(date => {
       const day = payload.records[date] || {};
       Object.keys(day).forEach(id => {
         const r = day[id] || {};
         if (!r.status && !r.remark) return;
-        attendanceRows.push([date, id, staffById[id] || '', r.status || '', r.remark || '',
-          r.by || '', !!r.approved, r.updatedAt || new Date().toISOString()]);
+        attendanceRows.push([date, id, staffById[id] || '', r.status || '', r.remark || '', r.by || '', !!r.approved, r.updatedAt || new Date().toISOString()]);
       });
     });
     writeRows_(ss.getSheetByName('Attendance'), attendanceRows);
     writeRows_(ss.getSheetByName('PharmaQuotes'), (payload.quotes || []).map(q => [q.date || '', q.quote || '', q.author || '']));
     writeRows_(ss.getSheetByName('DailyNotes'), (payload.notes || []).map(n => [n.id || '', n.date || '', n.text || '', n.createdBy || '']));
     writeRows_(ss.getSheetByName('WorkTasks'), (payload.tasks || []).map(t => [t.id || '', t.title || '', t.dueDate || '', t.status || 'Pending', t.assignedTo || '', t.createdAt || '']));
-    return { ok: true, savedAt: new Date().toISOString() };
+    const savedAt = new Date().toISOString();
+    PropertiesService.getScriptProperties().setProperty('LAST_SAVED_AT', savedAt);
+    SpreadsheetApp.flush();
+    return { ok: true, savedAt: savedAt, counts: { staff: staff.length, attendance: attendanceRows.length, quotes: (payload.quotes || []).length, notes: (payload.notes || []).length, tasks: (payload.tasks || []).length } };
   } catch (err) {
     return { ok: false, error: String(err && err.message ? err.message : err) };
+  } finally {
+    lock.releaseLock();
   }
 }
 
@@ -139,7 +155,10 @@ function writeRows_(sheet, rows) {
   const headers = TAB_HEADERS[sheet.getName()];
   sheet.clearContents();
   sheet.getRange(1, 1, 1, headers.length).setValues([headers]);
+  sheet.getRange(1, 1, 1, headers.length).setFontWeight('bold').setBackground('#dce8f5');
+  sheet.setFrozenRows(1);
   if (rows.length) sheet.getRange(2, 1, rows.length, headers.length).setValues(rows);
+  sheet.autoResizeColumns(1, headers.length);
 }
 
 function dateKey_(value) {
