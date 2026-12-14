@@ -79,7 +79,8 @@ function jsonpRequest(url){
 function applyWorkspaceData(data){
  if(!data)throw new Error('The server returned no attendance data.');
  if(data.ok===false)throw new Error(data.error||'Apps Script returned an error.');
- if(Array.isArray(data.staff))staff=data.staff;
+ if(Array.isArray(data.staff)&&data.staff.length){staff=data.staff;}
+ else if(Array.isArray(data.staff)&&data.staff.length===0&&!staff.length){staff=freshStaffRoster.map(s=>({...s}));}
  if(data.records)records=data.records;
  if(data.quotes)quotes=data.quotes;
  if(data.notes)notes=data.notes;

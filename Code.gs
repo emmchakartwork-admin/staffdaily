@@ -130,7 +130,11 @@ function ensureTabs_(ss) {
     if (!sh) sh = ss.insertSheet(name);
     if (sh.getLastRow() === 0) {
       sh.appendRow(TAB_HEADERS[name]);
-      if (name === 'Staff') sh.getRange(2, 1, 6, 4).setValues([
+    }
+    // A Staff tab may already contain its header row but no employee records.
+    // Seed the initial roster in that case as well; never overwrite existing staff.
+    if (name === 'Staff' && sh.getLastRow() <= 1) {
+      sh.getRange(2, 1, 6, 4).setValues([
         ['EMP2601', 'DHARMENDRA', 'Administration', true],
         ['EMP2602', 'AARON', 'Accounts', true],
         ['EMP2604', 'TAMIZH', 'Quality', true],
