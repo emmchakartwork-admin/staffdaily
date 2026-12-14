@@ -1,31 +1,25 @@
-STAFFDAILY — EMPTY STAFF / GOOGLE SHEETS FIX
+STAFFDAILY — RESPONSIVE DESKTOP + ANDROID INSTALLABLE WEB APP
 
-This package preserves the monthly print alignment updates and fixes the empty staff roster issue.
+UPLOAD TO GITHUB PAGES
+1. Extract this ZIP.
+2. Replace/add all files and folders in the root of your GitHub repository (keep Code.gs for Apps Script only; do not serve it as the website backend).
+3. Commit changes. GitHub Pages must be enabled from main / (root).
+4. Keep index.html, code.js, manifest.webmanifest, sw.js and icons/ together in the repository root.
 
-1) GitHub Pages
-- Replace index.html and code.js in the root of:
-  https://github.com/emmchakartwork-admin/staffdaily
-- Commit the changes.
+GOOGLE APPS SCRIPT
+- Code.gs is the backend source. Install it in the Apps Script project bound to the target Google Sheet, save, then deploy a new Web App version.
+- Keep the Web App URL configured in the portal Settings. The PWA install does not change Google Sheets permissions or backend requirements.
 
-2) Google Apps Script
-- Open the SAME Google Sheet used by StaffDaily.
-- Extensions > Apps Script.
-- Replace Code.gs with this package's Code.gs.
-- Save.
-- Run setupSpreadsheet() once and approve access.
-- Deploy > Manage deployments > Edit > New version > Deploy.
-- Copy the Web App URL ending /exec.
+INSTALL ON ANDROID (NO PLAY STORE REQUIRED)
+1. Open https://emmchakartwork-admin.github.io/staffdaily/ in Google Chrome on Android.
+2. Wait for the page to finish loading.
+3. Tap Chrome menu (three dots) > Install app (or Add to Home screen) > Install.
+4. StaffDaily will appear as an app icon and open in a standalone window.
 
-3) Reconnect the website
-- Open https://emmchakartwork-admin.github.io/staffdaily/
-- Open Settings & Google Sheets Sync.
-- Paste the newly deployed /exec URL and click Save URL & connect.
-- Check that status says Connected.
+GOOGLE PLAY STORE
+This ZIP creates an installable Progressive Web App (PWA), not an APK/AAB and does not automatically publish to Google Play. Play Store distribution requires packaging the PWA as an Android Trusted Web Activity (TWA), generating a signed Android App Bundle, setting up Digital Asset Links, and completing Play Console developer registration and review.
 
-FIX DETAILS
-- If the Staff tab has headers but no employee rows, setupSpreadsheet() now adds the six original staff.
-- The browser no longer replaces its existing roster with an empty staff array from the backend.
-- Existing Staff rows are not overwritten by setupSpreadsheet().
-- Keep a backup of the spreadsheet before testing. The app's saveWorkspace function replaces the contents of its managed tabs with the submitted workspace snapshot. Avoid simultaneous edits.
-
-If the page still says Not connected, the Apps Script URL has not been saved in that browser's local storage or the URL/deployment permissions are incorrect.
+SECURITY / DATA
+- The website is public on GitHub Pages. Do not put passwords, secrets or private API keys in frontend files.
+- Attendance data remains in Google Sheets via Apps Script. Offline caching is limited to the static website shell; it does not cache or queue attendance writes.
+- Test staff, attendance save and monthly reports after deployment. Back up the spreadsheet before testing.
