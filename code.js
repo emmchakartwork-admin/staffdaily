@@ -1,4 +1,4 @@
-const DEFAULT_GAS_URL = '';
+const DEFAULT_GAS_URL = 'https://script.google.com/macros/s/AKfycbz5T4gp2Uwuyh83WogpmSo1v_IhCkZkCPzQGA52dSRADiL1GBxG-84fYAQZW1x9lt5k/exec';
 
 const STORAGE_KEYS = {
   URL: 'staffdaily_gas_url_v1',
