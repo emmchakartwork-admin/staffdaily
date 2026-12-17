@@ -1,133 +1,1358 @@
-const today=new Date();const iso=d=>{let x=new Date(d);return `${x.getFullYear()}-${String(x.getMonth()+1).padStart(2,'0')}-${String(x.getDate()).padStart(2,'0')}`};const monthNow=iso(today).slice(0,7);
-const freshStaffRoster=[
-{id:'EMP2601',name:'DHARMENDRA',dept:'Administration',active:true},
-{id:'EMP2602',name:'AARON',dept:'Accounts',active:true},
-{id:'EMP2604',name:'TAMIZH',dept:'Quality',active:true},
-{id:'EMP2605',name:'ARAVINDH',dept:'Sales',active:true},
-{id:'EMP2606',name:'PAVITHRA',dept:'HR',active:true},
-{id:'EMP2608',name:'PRAVEEN',dept:'Administration',active:true}
+const DEFAULT_GAS_URL = '';
+
+const STORAGE_KEYS = {
+  URL: 'staffdaily_gas_url_v1',
+  CACHE: 'staffdaily_workspace_cache_v2'
+};
+
+const DEFAULT_QUOTES = [
+  { quote: 'Quality is never an accident; every formulation and every day on the floor carries a patient’s trust.', author: 'Pharmaceutical Excellence' },
+  { quote: 'Precision in process, care in people, and consistency in action build medicines the world relies on.', author: 'Emmchak Quality Culture' },
+  { quote: 'Behind every safe batch is a disciplined team showing up with integrity.', author: 'GMP Daily Reminder' },
+  { quote: 'Healthcare begins long before the pharmacy shelf—it starts with dedicated hands and clear standards.', author: 'Pharma Leadership' },
+  { quote: 'Small daily improvements in documentation and teamwork create lasting reliability.', author: 'Continuous Improvement' }
 ];
-const rosterVersion='emmchak-roster-v3';
-let staff=JSON.parse(localStorage.getItem('pa_staff')||'null')||freshStaffRoster.map(s=>({...s}));
-let records=JSON.parse(localStorage.getItem('pa_records')||'{}');
-// Apply the new employee IDs once, while retaining each employee's existing attendance history.
-if(localStorage.getItem('pa_roster_version')!==rosterVersion){
- const idMap={EMP2601:'EMP2601',EMP2602:'EMP2602',EMP2603:'EMP2604',EMP2604:'EMP2605',EMP2605:'EMP2606',EMP2606:'EMP2608'};
- const migrated={};
- Object.entries(records).forEach(([date,day])=>{migrated[date]={};Object.entries(day||{}).forEach(([id,record])=>{const nextId=idMap[id]||id;migrated[date][nextId]=record})});
- records=migrated;staff=freshStaffRoster.map(s=>({...s}));
- localStorage.setItem('pa_staff',JSON.stringify(staff));localStorage.setItem('pa_records',JSON.stringify(records));localStorage.setItem('pa_roster_version',rosterVersion);
-}let unlocked=false;let enteredBy='HR Administrator';let quotes=JSON.parse(localStorage.getItem('pa_quotes')||'[]');let notes=JSON.parse(localStorage.getItem('pa_notes')||'[]');let tasks=JSON.parse(localStorage.getItem('pa_tasks')||'[]');let calendarMonth=new Date(today.getFullYear(),today.getMonth(),1),selectedCalendarDate=iso(today);
-function persist(){localStorage.setItem('pa_staff',JSON.stringify(staff));localStorage.setItem('pa_records',JSON.stringify(records));localStorage.setItem('pa_quotes',JSON.stringify(quotes));localStorage.setItem('pa_notes',JSON.stringify(notes));localStorage.setItem('pa_tasks',JSON.stringify(tasks))}
-function toast(s){let t=document.getElementById('toast');t.textContent=s;t.classList.add('show');setTimeout(()=>t.classList.remove('show'),2600)}
-function dateKey(){return document.getElementById('attDate').value||iso(today)}
-function getDay(date){return records[date]||{}}
-function activeStaff(){return staff.filter(s=>s.active)}
-function reportStaff(dates){return staff.filter(s=>s.active||dates.some(d=>records[d]?.[s.id]?.status))}
-function monthStaff(month){return staff.filter(s=>s.active||Object.keys(records).some(d=>d.startsWith(month)&&records[d]?.[s.id]?.status))}
-function entry(date,id){return getDay(date)[id]||{status:'',remark:'',by:'',approved:false}}
-function statusClass(s){return s==='Present'?'p-present':s==='Absent'?'p-absent':s==='Holiday'?'p-holiday':s==='Half-day'?'p-half':'p-pending'}
-function go(page){document.querySelectorAll('.page').forEach(p=>p.classList.toggle('active',p.id===page));document.querySelectorAll('.nav button').forEach(b=>b.classList.toggle('active',b.dataset.page===page));document.getElementById('crumb').textContent=({dashboard:'Dashboard',attendance:'Update Attendance',monthly:'Monthly View',staff:'Staff Directory',reports:'Reports & Print',settings:'Settings & Sync'})[page];if(page==='dashboard')renderDashboard();if(page==='attendance')renderAttendance();if(page==='monthly')renderMonthly();if(page==='staff')renderStaff();if(page==='reports')generateReport()}
-document.querySelectorAll('.nav button').forEach(b=>b.onclick=()=>go(b.dataset.page));
-function updateClock(){let n=new Date(),h=n.getHours()%12,m=n.getMinutes(),sec=n.getSeconds();document.getElementById('clock').textContent=n.toLocaleTimeString('en-IN',{hour:'2-digit',minute:'2-digit',second:'2-digit'});document.getElementById('todayline').textContent=n.toLocaleDateString('en-IN',{weekday:'long',day:'numeric',month:'short',year:'numeric'});document.getElementById('hourHand').style.transform=`rotate(${h*30+m*.5}deg)`;document.getElementById('minuteHand').style.transform=`rotate(${m*6+sec*.1}deg)`;document.getElementById('secondHand').style.transform=`rotate(${sec*6}deg)`}
-function init(){document.getElementById('attDate').value=iso(today);document.getElementById('monthPick').value=monthNow;document.getElementById('reportDate').value=iso(today);document.getElementById('reportEnd').value=iso(today);let m=document.getElementById('dashMonth');m.innerHTML='';for(let i=0;i<12;i++){let d=new Date(today.getFullYear(),today.getMonth()-i,1),v=iso(d).slice(0,7);m.add(new Option(d.toLocaleDateString('en-IN',{month:'short',year:'numeric'}),v))}document.getElementById('attDate').onchange=()=>{unlocked=false;setLock();renderAttendance();renderApproval()};document.getElementById('dashMonth').value=monthNow;updateClock();setInterval(updateClock,1000);renderAll();renderApproval();renderCalendar();renderNotes();renderTasks();renderQuote()}
-function renderAll(){renderDashboard();renderAttendance();renderMonthly();renderStaff()}
-function renderDashboard(){let date=iso(today),day=getDay(date),presentStaff=activeStaff().filter(s=>day[s.id]?.status==='Present'),vals=activeStaff().map(s=>day[s.id]?.status||'');let c={Present:0,Absent:0,Holiday:0,'Half-day':0};vals.forEach(v=>{if(c[v]!==undefined)c[v]++});['Present','Absent','Half-day','Holiday'].forEach((k,i)=>{let id=['sPresent','sAbsent','sHalf','sHoliday'][i];document.getElementById(id).textContent=c[k]});let total=activeStaff().length,rate=total?Math.round((c.Present+c['Half-day']*.5)/total*100):0;document.getElementById('attendanceRate').textContent=rate+'%';['Present','Absent','Half-day','Holiday'].forEach((k,i)=>document.getElementById(['legendPresent','legendAbsent','legendHalf','legendHoliday'][i]).textContent=c[k]);document.querySelector('.donut').style.background=`conic-gradient(#16845b 0 ${total?c.Present/total*100:0}%,#c94b53 ${total?c.Present/total*100:0}% ${total?(c.Present+c.Absent)/total*100:0}%,#e3a53a ${total?(c.Present+c.Absent)/total*100:0}% ${total?(c.Present+c.Absent+c['Half-day'])/total*100:0}%,#aab8c5 ${total?(c.Present+c.Absent+c['Half-day'])/total*100:0}% 100%)`;document.getElementById('dashDate').textContent=new Date(date+'T00:00:00').toLocaleDateString('en-IN',{weekday:'long',day:'numeric',month:'long',year:'numeric'});let month=document.getElementById('dashMonth').value||monthNow;document.getElementById('staffBars').innerHTML=presentStaff.map(s=>{let p=monthStats(s.id,month),pct=p.working?Math.round((p.Present+p['Half-day']*.5)/p.working*100):0;return `<div class="baritem"><span>${s.name.split(' ')[0]}</span><div class="bartrack"><span style="width:${pct}%"></span></div><b>${pct}%</b></div>`}).join('')||'<div class="empty">No staff marked Present today.</div>';document.getElementById('recentRows').innerHTML=presentStaff.map(s=>{let r=day[s.id]||{};return `<tr><td><div class="staff"><div class="initial">${initials(s.name)}</div><b>${s.name}</b></div></td><td>${esc(s.id)}</td><td>${esc(s.dept||'—')}</td><td>${esc(r.by||'—')}</td></tr>`}).join('')||'<tr><td colspan="4" class="empty">No staff marked Present today.</td></tr>'}
-function monthStats(id,month){let out={Present:0,Absent:0,Holiday:0,'Half-day':0,working:0,remarks:[]};Object.keys(records).filter(d=>d.startsWith(month)).forEach(d=>{let r=records[d][id];if(r?.status){out[r.status]++;if(r.status!=='Holiday')out.working++;if(r.remark)out.remarks.push(r.remark)}});return out}
-function renderAttendance(){let date=dateKey(),q=(document.getElementById('attSearch').value||'').toLowerCase(),dep=document.getElementById('attFilter').value;let list=activeStaff().filter(s=>(s.name+' '+s.dept).toLowerCase().includes(q)&&(!dep||s.dept===dep));document.getElementById('attendanceRows').innerHTML=list.map(s=>{let r=entry(date,s.id),options=[['Present','present','✓'],['Absent','absent','✕'],['Holiday','holiday','☼'],['Half-day','halfday','◐']];return `<tr><td><div class="staff"><div class="initial">${initials(s.name)}</div><div><b>${s.name}</b><small>ID: ${esc(s.id)}</small></div></div></td><td>${s.dept}</td><td><select class="attendance-select" data-id="${s.id}" aria-hidden="true" tabindex="-1"><option value="">Not marked</option>${['Present','Absent','Holiday','Half-day'].map(v=>`<option ${r.status===v?'selected':''}>${v}</option>`).join('')}</select><div class="status-buttons" data-status-group="${s.id}">${options.map(([v,cls,ico])=>`<button type="button" class="status-3d ${cls} ${r.status===v?'selected':''}" onclick="setAttendanceStatus(this,'${s.id}','${v}')" ${!unlocked?'disabled':''} aria-pressed="${r.status===v}">${ico} ${v}</button>`).join('')}</div></td><td><input class="remark" data-remark="${s.id}" value="${esc(r.remark||'')}" placeholder="Add remark..." ${!unlocked?'disabled':''}></td><td>${esc(r.by||'—')}</td></tr>`}).join('')||'<tr><td colspan="5" class="empty">No matching staff members.</td></tr>';document.getElementById('attendanceFoot').textContent=`${list.length} staff members · ${date}`;setLock()}
-function setAttendanceStatus(btn,id,status){let sel=document.querySelector(`.attendance-select[data-id="${id}"]`);if(!sel||!unlocked)return;sel.value=status;let group=document.querySelector(`[data-status-group="${id}"]`);group?.querySelectorAll('.status-3d').forEach(b=>{let active=b.textContent.trim().endsWith(status);b.classList.toggle('selected',active);b.setAttribute('aria-pressed',String(active))})}
-function setLock(){document.getElementById('lockStatus').textContent=unlocked?'Editing unlocked':'Locked';document.getElementById('lockStatus').className='pill '+(unlocked?'p-present':'p-pending');document.getElementById('unlockBtn').textContent=unlocked?'🔓 Editing enabled':'🔒 Unlock & edit';document.getElementById('saveBtn').disabled=!unlocked}
-function unlock(){unlocked=true;renderAttendance();toast('Attendance editing enabled.')}
-function markAll(status){if(!unlocked){toast('Unlock editing first.');return}document.querySelectorAll('.attendance-select').forEach(x=>{x.value=status;let group=document.querySelector(`[data-status-group="${x.dataset.id}"]`);group?.querySelectorAll('.status-3d').forEach(b=>{let active=b.textContent.trim().endsWith(status);b.classList.toggle('selected',active);b.setAttribute('aria-pressed',String(active))})})}
-function saveAttendance(){if(!unlocked)return;let d=dateKey();records[d]=records[d]||{};document.querySelectorAll('.attendance-select').forEach(sel=>{let id=sel.dataset.id,remark=document.querySelector(`[data-remark="${id}"]`)?.value||'';records[d][id]={status:sel.value,remark,by:enteredBy,approved:false,updatedAt:new Date().toISOString()}});persist();pushSheets();unlocked=false;renderAttendance();renderApproval();renderDashboard();renderMonthly();toast('Attendance saved and submitted for approval.')}
-function renderApproval(){let d=dateKey(),entries=Object.values(getDay(d)).filter(r=>r.status),approved=entries.length&&entries.every(r=>r.approved);document.getElementById('approvalBadge').textContent=approved?'Approved':entries.length?'Pending approval':'Awaiting submission';document.getElementById('approvalBadge').className='pill '+(approved?'p-present':'p-pending');document.getElementById('approvalText').textContent=entries.length?`${entries.length} attendance entries saved for ${d}.`:'No attendance submitted for this date.';document.getElementById('approveBtn').disabled=!entries.length||approved}
-function approveAttendance(){let d=dateKey();Object.values(records[d]||{}).forEach(r=>{if(r.status)r.approved=true});persist();pushSheets();renderApproval();renderDashboard();toast('Attendance approved for '+d+'.')}
-function markSundaysHoliday(){let month=document.getElementById('monthPick').value||monthNow;if(!month)return;let [y,m]=month.split('-').map(Number),days=new Date(y,m,0).getDate(),sundays=[];for(let day=1;day<=days;day++){let d=new Date(y,m-1,day);if(d.getDay()===0)sundays.push(`${month}-${String(day).padStart(2,'0')}`)}if(!sundays.length)return;let people=activeStaff();if(!confirm(`Mark all ${sundays.length} Sundays in ${new Date(y,m-1,1).toLocaleDateString('en-IN',{month:'long',year:'numeric'})} as Holiday for ${people.length} active staff members? Existing Sunday attendance entries will be replaced.`))return;let stamp=new Date().toISOString();sundays.forEach(d=>{records[d]=records[d]||{};people.forEach(person=>{records[d][person.id]={status:'Holiday',remark:'Sunday weekly holiday',by:enteredBy,approved:false,updatedAt:stamp}})});persist();pushSheets();renderMonthly();renderDashboard();renderAttendance();toast(`${sundays.length} Sundays marked Holiday for ${people.length} staff.`)}
-function renderMonthly(){let month=document.getElementById('monthPick').value||monthNow;if(!month)return;let [y,m]=month.split('-').map(Number),days=new Date(y,m,0).getDate();let head='<thead><tr><th>Staff member</th>'+Array.from({length:days},(_,i)=>`<th>${i+1}</th>`).join('')+'<th>Present</th><th>Absent</th><th>Holiday</th><th>Half</th></tr></thead>';let body=monthStaff(month).map(s=>{let c={Present:0,Absent:0,Holiday:0,'Half-day':0};let cells=Array.from({length:days},(_,i)=>{let d=`${month}-${String(i+1).padStart(2,'0')}`,r=entry(d,s.id);if(c[r.status]!==undefined)c[r.status]++;let v=r.status==='Holiday'?'H':r.status==='Half-day'?'½':r.status==='Present'?'P':r.status==='Absent'?'A':'—';return `<td title="${d}: ${r.status||'Not marked'}">${v}</td>`}).join('');return `<tr><td><b>${s.name}</b></td>${cells}<td>${c.Present}</td><td>${c.Absent}</td><td>${c.Holiday}</td><td>${c['Half-day']}</td></tr>`}).join('');document.getElementById('monthlyTable').innerHTML=head+'<tbody>'+body+'</tbody>';document.getElementById('monthlySummary').innerHTML=monthStaff(month).map(s=>{let c=monthStats(s.id,month),pct=c.working?Math.round((c.Present+c['Half-day']*.5)/c.working*100):0;return `<tr><td><b>${s.name}</b></td><td>${c.Present}</td><td>${c.Absent}</td><td>${c.Holiday}</td><td>${c['Half-day']}</td><td><b>${pct}%</b></td><td>${esc([...new Set(c.remarks)].join('; ')||'—')}</td></tr>`}).join('')}
-function printMonthly(){go('reports');document.getElementById('reportType').value='month';document.getElementById('reportDate').value=(document.getElementById('monthPick').value||monthNow)+'-01';generateReport();requestAnimationFrame(()=>requestAnimationFrame(()=>window.print()))}
-function renderStaff(){let q=(document.getElementById('staffSearch').value||'').toLowerCase();document.getElementById('staffRows').innerHTML=staff.filter(s=>s.active&&(s.name+' '+s.dept).toLowerCase().includes(q)).map(s=>{let c=monthStats(s.id,monthNow),pct=c.working?Math.round((c.Present+c['Half-day']*.5)/c.working*100):0;return `<tr><td><div class="staff"><div class="initial">${initials(s.name)}</div><b>${s.name}</b></div></td><td>${s.dept}</td><td><div style="display:flex;align-items:center;gap:8px"><div class="progress"><span style="width:${pct}%"></span></div><b>${pct}%</b></div></td><td><span class="pill p-present">Active</span></td><td><button class="btn soft" onclick="openStaffModal('${s.id}')">Edit</button> <button class="btn danger" onclick="removeStaff('${s.id}')">Remove</button></td></tr>`}).join('')||'<tr><td colspan="5" class="empty">No staff found.</td></tr>'}
-function openStaffModal(id){let s=staff.find(x=>x.id===id);document.getElementById('editStaffId').value=id||'';document.getElementById('newName').value=s?.name||'';document.getElementById('newDept').value=s?.dept||'Administration';document.getElementById('staffModalTitle').textContent=s?'Edit staff member':'Add staff member';document.getElementById('staffModal').classList.add('show')}
-function closeStaffModal(){document.getElementById('staffModal').classList.remove('show')}
-function saveStaff(){let name=document.getElementById('newName').value.trim(),dept=document.getElementById('newDept').value,id=document.getElementById('editStaffId').value;if(!name){toast('Enter a staff name.');return}if(id){let s=staff.find(x=>String(x.id)===String(id));s.name=name;s.dept=dept}else staff.push({id:'EMP'+String(Date.now()).slice(-6),name,dept,active:true});persist();closeStaffModal();renderStaff();renderDashboard();renderAttendance();pushSheets();toast('Staff record saved; syncing to Google Sheets.')}
-function removeStaff(id){let s=staff.find(x=>x.id===id);if(!confirm(`Remove ${s.name} from the active staff list? Historical attendance will be retained.`))return;s.active=false;persist();pushSheets();renderStaff();renderDashboard();renderAttendance();renderMonthly();toast('Staff member archived; historical attendance retained.')}
-function reportTypeChange(){document.getElementById('reportEndWrap').style.display=document.getElementById('reportType').value==='week'?'grid':'none'}
-function generateReport(){let type=document.getElementById('reportType').value||'day',start=document.getElementById('reportDate').value||iso(today),end=type==='week'?(document.getElementById('reportEnd').value||start):type==='month'?`${start.slice(0,7)}-${String(new Date(start.slice(0,7)+'-01').getDate()).padStart(2,'0')}`:start;if(type==='month'){let [y,m]=start.split('-').map(Number);start=`${y}-${String(m).padStart(2,'0')}-01`;end=`${y}-${String(m).padStart(2,'0')}-${new Date(y,m,0).getDate()}`}let dates=[];let d=new Date(start+'T00:00:00'),last=new Date(end+'T00:00:00');if(last<d){toast('End date must be on or after start date.');return}for(let x=new Date(d);x<=last&&dates.length<32;x.setDate(x.getDate()+1))dates.push(iso(x));let rows=[],tot={Present:0,Absent:0,Holiday:0,'Half-day':0};reportStaff(dates).forEach(s=>{let counts={Present:0,Absent:0,Holiday:0,'Half-day':0},remarks=[],daily=[];dates.forEach(dt=>{let r=entry(dt,s.id);if(counts[r.status]!==undefined){counts[r.status]++;tot[r.status]++;}if(r.remark)remarks.push(r.remark);daily.push(r.status==='Holiday'?'H':r.status==='Half-day'?'½':r.status==='Present'?'P':r.status==='Absent'?'A':'—')});rows.push(`<tr><td>${s.name}</td><td>${s.dept}</td>${daily.map(v=>`<td>${v}</td>`).join('')}<td>${counts.Present}</td><td>${counts.Absent}</td><td>${counts.Holiday}</td><td>${counts['Half-day']}</td><td>${esc([...new Set(remarks)].join('; ')||'—')}</td></tr>`)});let label=type==='day'?'Day-wise':type==='week'?'Weekly':'Monthly';let range=type==='day'?new Date(start+'T00:00:00').toLocaleDateString('en-IN',{day:'numeric',month:'short',year:'numeric'}):`${new Date(start+'T00:00:00').toLocaleDateString('en-IN',{day:'numeric',month:'short',year:'numeric'})} – ${new Date(end+'T00:00:00').toLocaleDateString('en-IN',{day:'numeric',month:'short',year:'numeric'})}`;const dayColWidth=type==='month'?Math.max(4.6,Math.min(7,190/Math.max(dates.length,1))):Math.max(7,Math.min(14,150/Math.max(dates.length,1)));const colgroup=`<colgroup><col style="width:22mm"><col style="width:16mm">${dates.map(()=>`<col style="width:${dayColWidth}mm">`).join('')}<col style="width:8mm"><col style="width:8mm"><col style="width:8mm"><col style="width:8mm"><col style="width:20mm"></colgroup>`;document.getElementById('reportOutput').innerHTML=`<div class="reporttitle"><h2>EMMCHAK FORMULATION PVT. LTD. · STAFF ATTENDANCE REPORT</h2><p>${label} Attendance Summary · ${range}</p></div><div class="reportsummary"><div><b>${tot.Present}</b><small>Present</small></div><div><b>${tot.Absent}</b><small>Absent</small></div><div><b>${tot.Holiday}</b><small>Holiday</small></div><div><b>${tot['Half-day']}</b><small>Half-day</small></div></div><div class="report-table-scroll"><table class="attendance-report-table">${colgroup}<thead><tr><th>Staff name</th><th>Department</th>${dates.map(dt=>`<th>${type==='month'?String(Number(dt.slice(8,10))).padStart(2,'0'):new Date(dt+'T00:00:00').toLocaleDateString('en-IN',{day:'2-digit',month:'2-digit'})}</th>`).join('')}<th>Present</th><th>Absent</th><th>Holiday</th><th>Half-day</th><th>Remarks</th></tr></thead><tbody>${rows.join('')}</tbody></table></div><div class="reportmeta"><span>Generated: ${new Date().toLocaleString('en-IN')}</span><span>Prepared by: ${enteredBy}</span><span>P Present · A Absent · H Holiday · ½ Half-day</span></div>`}
 
-const GAS_URL_KEY='emmchak_gas_webapp_url';
-function getGasUrl(){return (localStorage.getItem(GAS_URL_KEY)||'').trim()}
-function saveSheetUrl(){
- const field=document.getElementById('gasWebAppUrl');
- const url=(field.value||'').trim();
- if(!/^https:\/\/script\.google\.com\/macros\/s\/[^/]+\/exec(?:\?.*)?$/.test(url)){
-  toast('Please enter the deployed Apps Script URL ending in /exec.');return;
- }
- localStorage.setItem(GAS_URL_KEY,url);
- syncSheets();
+const DEFAULT_STAFF = [
+  { id: 'EMP2601', name: 'DHARMENDRA', dept: 'Administration', active: true, updatedAt: '' },
+  { id: 'EMP2602', name: 'AARON', dept: 'Accounts', active: true, updatedAt: '' },
+  { id: 'EMP2604', name: 'TAMIZH', dept: 'Quality', active: true, updatedAt: '' },
+  { id: 'EMP2605', name: 'ARAVINDH', dept: 'Sales', active: true, updatedAt: '' },
+  { id: 'EMP2606', name: 'PAVITHRA', dept: 'HR', active: true, updatedAt: '' },
+  { id: 'EMP2608', name: 'PRAVEEN', dept: 'Administration', active: true, updatedAt: '' }
+];
+
+let state = {
+  staff: [],
+  records: {},
+  quotes: [],
+  notes: [],
+  tasks: [],
+  deletedNoteIds: [],
+  deletedTaskIds: [],
+  revision: 0,
+  lastSavedAt: '',
+  pendingSync: false,
+  unlockedDate: null,
+  dirtyAttendance: false
+};
+
+let calYear = new Date().getFullYear();
+let calMonth = new Date().getMonth();
+let selectedCalDate = localDateKey(new Date());
+let pollCount = 0;
+let syncInFlight = false;
+
+function localDateKey(d = new Date()) {
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${y}-${m}-${day}`;
 }
-function jsonpRequest(url){
- return new Promise((resolve,reject)=>{
-  const callback='emmchakJsonp_'+Date.now()+'_'+Math.floor(Math.random()*100000);
-  const script=document.createElement('script');
-  const timer=setTimeout(()=>{cleanup();reject(new Error('Timed out while reading Google Sheets.'))},20000);
-  function cleanup(){clearTimeout(timer);delete window[callback];script.remove()}
-  window[callback]=(data)=>{cleanup();resolve(data)};
-  script.onerror=()=>{cleanup();reject(new Error('Could not reach Apps Script. Check the Web App URL and deployment access.'))};
-  script.src=url+(url.includes('?')?'&':'?')+'api=1&callback='+callback+'&_='+Date.now();
-  document.head.appendChild(script);
- });
+
+function localMonthKey(d = new Date()) {
+  return localDateKey(d).slice(0, 7);
 }
-function applyWorkspaceData(data){
- if(!data)throw new Error('The server returned no attendance data.');
- if(data.ok===false)throw new Error(data.error||'Apps Script returned an error.');
- if(Array.isArray(data.staff)&&data.staff.length){staff=data.staff;}
- else if(Array.isArray(data.staff)&&data.staff.length===0&&!staff.length){staff=freshStaffRoster.map(s=>({...s}));}
- if(data.records)records=data.records;
- if(data.quotes)quotes=data.quotes;
- if(data.notes)notes=data.notes;
- if(data.tasks)tasks=data.tasks;
- persist();renderAll();renderCalendar();renderNotes();renderTasks();renderQuote();
+
+function esc(str) {
+  return String(str == null ? '' : str)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
 }
-async function syncSheets(){
- const badge=document.getElementById('syncBadge'),message=document.getElementById('syncMessage');
- const url=getGasUrl();
- if(document.getElementById('gasWebAppUrl'))document.getElementById('gasWebAppUrl').value=url;
- if(!url){if(badge)badge.textContent='Not connected';if(message)message.textContent='Enter your Apps Script Web App URL above.';return}
- if(badge)badge.textContent='Connecting…';if(message)message.textContent='Loading attendance, staff, notes and tasks from Google Sheets…';
- try{
-  const data=await jsonpRequest(url);
-  applyWorkspaceData(data);
-  if(badge)badge.textContent='Connected';if(message)message.textContent='Google Sheets loaded successfully: '+new Date().toLocaleString('en-IN');
- }catch(e){if(badge)badge.textContent='Connection issue';if(message)message.textContent='Load failed: '+e.message;toast('Unable to load Google Sheets data. Check the deployed Apps Script URL and access permissions.')}
+
+function initials(name) {
+  const parts = String(name || '').trim().split(/\s+/).filter(Boolean);
+  if (!parts.length) return 'ST';
+  return parts.slice(0, 2).map(p => p[0].toUpperCase()).join('');
 }
-async function pushSheets(){
- const url=getGasUrl(),message=document.getElementById('syncMessage'),badge=document.getElementById('syncBadge');
- if(!url){if(message)message.textContent='Not connected: changes are saved only in this browser. Add the Apps Script URL in Settings to save to Google Sheets.';if(badge)badge.textContent='Not connected';return false}
- const payload={staff,records,quotes,notes,tasks};
- const startedAt=Date.now();
- try{
-  if(message)message.textContent='Saving staff, attendance, notes and tasks to Google Sheets…';if(badge)badge.textContent='Saving…';
-  await fetch(url,{method:'POST',mode:'no-cors',redirect:'follow',headers:{'Content-Type':'text/plain;charset=UTF-8'},body:JSON.stringify(payload)});
-  // A no-cors POST has an opaque response. Confirm the server-side save by reading
-  // the Apps Script sync marker written only after every sheet has been updated.
-  let verified=null,lastError=null;
-  for(let attempt=0;attempt<8;attempt++){
-   await new Promise(resolve=>setTimeout(resolve,900));
-   try{const check=await jsonpRequest(url);if(check.meta&&check.meta.lastSavedAt&&Date.parse(check.meta.lastSavedAt)>=startedAt-1000){verified=check;break}}catch(e){lastError=e}
+
+function formatReadableDate(dateStr) {
+  if (!dateStr) return '';
+  const [y, m, d] = dateStr.split('-').map(Number);
+  const dt = new Date(y, m - 1, d);
+  return dt.toLocaleDateString('en-IN', { weekday: 'short', day: '2-digit', month: 'short', year: 'numeric' });
+}
+
+function toast(msg) {
+  const el = document.getElementById('toast');
+  if (!el) return;
+  el.textContent = msg;
+  el.classList.add('show');
+  clearTimeout(toast._t);
+  toast._t = setTimeout(() => el.classList.remove('show'), 3200);
+}
+
+function getGasUrl() {
+  const saved = (localStorage.getItem(STORAGE_KEYS.URL) || '').trim();
+  return saved || DEFAULT_GAS_URL.trim();
+}
+
+function setGasUrl(url) {
+  const clean = String(url || '').trim();
+  if (clean) localStorage.setItem(STORAGE_KEYS.URL, clean);
+  else localStorage.removeItem(STORAGE_KEYS.URL);
+}
+
+function absorbShareUrlParam() {
+  try {
+    const params = new URLSearchParams(window.location.search);
+    const paramUrl = (params.get('sheetUrl') || params.get('apiUrl') || '').trim();
+    if (paramUrl && /^https:\/\/script\.google\.com\//i.test(paramUrl)) {
+      setGasUrl(paramUrl);
+      params.delete('sheetUrl');
+      params.delete('apiUrl');
+      const nextSearch = params.toString();
+      const nextUrl = window.location.pathname + (nextSearch ? '?' + nextSearch : '') + window.location.hash;
+      window.history.replaceState({}, '', nextUrl);
+      toast('Connected to shared Google Sheet URL.');
+    }
+  } catch (e) {
+    console.warn('URL param parse skipped', e);
   }
-  if(!verified)throw new Error(lastError?lastError.message:'Google Sheets did not confirm the save. Check that the latest Code.gs version is deployed.');
-  if(badge)badge.textContent='Saved to Google Sheets';
-  if(message)message.textContent=`Verified in Google Sheets · ${verified.meta.counts.staff} staff · ${verified.meta.counts.attendance} attendance rows · ${verified.meta.counts.notes} notes · ${verified.meta.counts.tasks} tasks · ${new Date(verified.meta.lastSavedAt).toLocaleString('en-IN')}`;
-  return true;
- }catch(e){if(badge)badge.textContent='Save failed';if(message)message.textContent='Google Sheets save not verified: '+e.message;toast('Google Sheets save not confirmed. Open Settings & Sync for details.');return false}
 }
 
-function renderQuote(){let q=quotes.find(x=>!x.date||x.date===iso(today))||quotes[(Math.floor(Date.now()/86400000)%Math.max(quotes.length,1))];document.getElementById('dailyQuote').textContent=q?.quote||'Quality medicines begin with quality, care and commitment.';document.getElementById('quoteAuthor').textContent=q?.author?'— '+q.author:'Daily pharmaceutical inspiration · PharmaQuotes sheet'}
-function renderCalendar(){let y=calendarMonth.getFullYear(),m=calendarMonth.getMonth(),first=new Date(y,m,1).getDay(),days=new Date(y,m+1,0).getDate();document.getElementById('calendarLabel').textContent=calendarMonth.toLocaleDateString('en-IN',{month:'long',year:'numeric'});let h=['S','M','T','W','T','F','S'].map(x=>`<span>${x}</span>`).join('');for(let i=0;i<first;i++)h+='<span></span>';for(let d=1;d<=days;d++){let k=`${y}-${String(m+1).padStart(2,'0')}-${String(d).padStart(2,'0')}`,has=notes.some(n=>n.date===k)||tasks.some(t=>t.dueDate===k);h+=`<button class="${k===iso(today)?'today ':''}${k===selectedCalendarDate?'selected ':''}${has?'has-note':''}" onclick="selectCalendarDate('${k}')">${d}</button>`}document.getElementById('calendarGrid').innerHTML=h;document.getElementById('calendarSelected').textContent='Selected: '+new Date(selectedCalendarDate+'T00:00:00').toLocaleDateString('en-IN',{weekday:'short',day:'numeric',month:'short',year:'numeric'});document.getElementById('noteDateLabel').textContent=selectedCalendarDate}
-function shiftCalendar(n){calendarMonth.setMonth(calendarMonth.getMonth()+n);renderCalendar()}function selectCalendarDate(d){selectedCalendarDate=d;renderCalendar();renderNotes()}
-function renderNotes(){let a=notes.filter(n=>n.date===selectedCalendarDate);document.getElementById('noteList').innerHTML=a.map(n=>`<div class="note-item"><span>${esc(n.text)}<small>${esc(n.createdBy||'Office')} · ${n.date}</small></span><button onclick="deleteNote('${n.id}')">×</button></div>`).join('')||'<small style="color:var(--muted)">No notes for this date yet.</small>'}
-function addNote(){let e=document.getElementById('noteInput'),v=e.value.trim();if(!v)return;notes.push({id:'N'+Date.now(),date:selectedCalendarDate,text:v,createdBy:enteredBy});e.value='';persist();renderNotes();renderCalendar();pushSheets()}function deleteNote(id){notes=notes.filter(n=>n.id!==id);persist();renderNotes();renderCalendar();pushSheets()}
-function renderTasks(){let done=tasks.filter(t=>t.status==='Completed').length;document.getElementById('taskCount').textContent=`${done}/${tasks.length} done`;document.getElementById('taskList').innerHTML=tasks.map(t=>`<div class="task-item ${t.status==='Completed'?'done':''}"><input type="checkbox" ${t.status==='Completed'?'checked':''} onchange="toggleTask('${t.id}',this.checked)"><span>${esc(t.title)}<small>${t.dueDate?'Due '+t.dueDate+' · ':''}${t.status||'Pending'}</small></span><button onclick="deleteTask('${t.id}')">×</button></div>`).join('')||'<small style="color:var(--muted)">No activities added yet.</small>'}
-function addTask(){let e=document.getElementById('taskInput'),v=e.value.trim();if(!v)return;tasks.push({id:'T'+Date.now(),title:v,dueDate:selectedCalendarDate,status:'Pending',assignedTo:enteredBy,createdAt:new Date().toISOString()});e.value='';persist();renderTasks();renderCalendar();pushSheets()}function toggleTask(id,on){let t=tasks.find(x=>x.id===id);if(t)t.status=on?'Completed':'In progress';persist();renderTasks();pushSheets()}function deleteTask(id){tasks=tasks.filter(t=>t.id!==id);persist();renderTasks();renderCalendar();pushSheets()}
-function initials(n){return n.split(' ').map(x=>x[0]).slice(0,2).join('').toUpperCase()}function esc(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
-init();
-window.addEventListener('load',()=>{const f=document.getElementById('gasWebAppUrl');if(f)f.value=getGasUrl();if(getGasUrl())syncSheets();else{const b=document.getElementById('syncBadge'),m=document.getElementById('syncMessage');if(b)b.textContent='Not connected';if(m)m.textContent='Enter your Apps Script Web App URL in Settings to connect.'}});
+function loadLocalCache() {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEYS.CACHE);
+    if (!raw) {
+      state.staff = DEFAULT_STAFF.map(s => ({ ...s }));
+      return;
+    }
+    const parsed = JSON.parse(raw);
+    state.staff = Array.isArray(parsed.staff) && parsed.staff.length ? parsed.staff : DEFAULT_STAFF.map(s => ({ ...s }));
+    state.records = parsed.records || {};
+    state.quotes = Array.isArray(parsed.quotes) ? parsed.quotes : [];
+    state.notes = Array.isArray(parsed.notes) ? parsed.notes : [];
+    state.tasks = Array.isArray(parsed.tasks) ? parsed.tasks : [];
+    state.deletedNoteIds = Array.isArray(parsed.deletedNoteIds) ? parsed.deletedNoteIds : [];
+    state.deletedTaskIds = Array.isArray(parsed.deletedTaskIds) ? parsed.deletedTaskIds : [];
+    state.revision = Number(parsed.revision || 0);
+    state.lastSavedAt = parsed.lastSavedAt || '';
+    state.pendingSync = !!parsed.pendingSync;
+  } catch (e) {
+    state.staff = DEFAULT_STAFF.map(s => ({ ...s }));
+  }
+}
+
+function saveLocalCache() {
+  try {
+    localStorage.setItem(STORAGE_KEYS.CACHE, JSON.stringify({
+      staff: state.staff,
+      records: state.records,
+      quotes: state.quotes,
+      notes: state.notes,
+      tasks: state.tasks,
+      deletedNoteIds: state.deletedNoteIds,
+      deletedTaskIds: state.deletedTaskIds,
+      revision: state.revision,
+      lastSavedAt: state.lastSavedAt,
+      pendingSync: state.pendingSync
+    }));
+  } catch (e) {
+    console.warn('Local cache save failed', e);
+  }
+}
+
+function setSyncStatus(mode, msg) {
+  const badge = document.getElementById('syncBadge');
+  const msgEl = document.getElementById('syncMessage');
+  const infoEl = document.getElementById('lastSyncInfo');
+  if (badge) {
+    badge.className = 'pill ' + (
+      mode === 'ok' ? 'p-present' :
+      mode === 'syncing' ? 'p-pending' :
+      mode === 'pending' ? 'p-half' : 'p-absent'
+    );
+    badge.textContent =
+      mode === 'ok' ? 'Connected · Synced' :
+      mode === 'syncing' ? 'Syncing…' :
+      mode === 'pending' ? 'Pending sync' :
+      mode === 'unconfigured' ? 'Not connected' : 'Sync error';
+  }
+  if (msgEl && msg) msgEl.textContent = msg;
+  if (infoEl) {
+    infoEl.textContent = state.lastSavedAt
+      ? `Server Rev #${state.revision} · Last saved ${new Date(state.lastSavedAt).toLocaleString('en-IN')}`
+      : 'Not synced with server yet.';
+  }
+}
+
+function jsonpRequest(url) {
+  return new Promise((resolve, reject) => {
+    const cb = '__staffdaily_cb_' + Date.now() + '_' + Math.floor(Math.random() * 10000);
+    const script = document.createElement('script');
+    const timer = setTimeout(() => {
+      cleanup();
+      reject(new Error('Server request timed out. Check Web App access ("Anyone").'));
+    }, 15000);
+
+    function cleanup() {
+      clearTimeout(timer);
+      delete window[cb];
+      if (script.parentNode) script.parentNode.removeChild(script);
+    }
+
+    window[cb] = data => {
+      cleanup();
+      resolve(data);
+    };
+    script.onerror = () => {
+      cleanup();
+      reject(new Error('Unable to reach Google Apps Script. Verify URL and "Anyone" access.'));
+    };
+    const sep = url.includes('?') ? '&' : '?';
+    script.src = `${url}${sep}callback=${cb}&_=${Date.now()}`;
+    document.head.appendChild(script);
+  });
+}
+
+async function apiGet(params) {
+  const base = getGasUrl();
+  if (!base) throw new Error('No Google Apps Script Web App URL configured.');
+  const qs = new URLSearchParams({ ...params, _: String(Date.now()) }).toString();
+  const fullUrl = `${base}${base.includes('?') ? '&' : '?'}${qs}`;
+
+  try {
+    const res = await fetch(fullUrl, { method: 'GET', cache: 'no-store', redirect: 'follow' });
+    const text = await res.text();
+    if (text.trim().startsWith('<')) {
+      throw new Error('Apps Script returned a Google login page. Redeploy Code.gs Web App with "Who has access: Anyone".');
+    }
+    return JSON.parse(text);
+  } catch (err) {
+    if (err && String(err.message || '').includes('login page')) throw err;
+    return await jsonpRequest(fullUrl);
+  }
+}
+
+async function apiPost(payload) {
+  const base = getGasUrl();
+  if (!base) throw new Error('No Google Apps Script Web App URL configured.');
+  const res = await fetch(base, {
+    method: 'POST',
+    headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+    body: JSON.stringify(payload),
+    redirect: 'follow'
+  });
+  const text = await res.text();
+  if (text.trim().startsWith('<')) {
+    throw new Error('Apps Script returned HTML/login page. Redeploy Code.gs Web App with "Who has access: Anyone".');
+  }
+  const data = JSON.parse(text);
+  if (!data || data.ok === false) {
+    throw new Error((data && data.error) || 'Server rejected save.');
+  }
+  return data;
+}
+
+function applyServerWorkspace(data) {
+  if (!data || data.ok === false) return;
+  if (Array.isArray(data.staff) && data.staff.length) state.staff = data.staff;
+  state.records = data.records || {};
+  state.quotes = Array.isArray(data.quotes) ? data.quotes : [];
+  state.notes = Array.isArray(data.notes) ? data.notes : [];
+  state.tasks = Array.isArray(data.tasks) ? data.tasks : [];
+  state.deletedNoteIds = [];
+  state.deletedTaskIds = [];
+  state.revision = Number((data.meta && data.meta.revision) || data.revision || state.revision || 1);
+  state.lastSavedAt = (data.meta && data.meta.lastSavedAt) || data.savedAt || new Date().toISOString();
+  state.pendingSync = false;
+  saveLocalCache();
+}
+
+async function pushWorkspace(toastMsg) {
+  state.pendingSync = true;
+  saveLocalCache();
+
+  const url = getGasUrl();
+  if (!url) {
+    setSyncStatus('unconfigured', 'Saved locally only. Configure Web App URL in Settings to sync across systems.');
+    return false;
+  }
+
+  setSyncStatus('syncing', 'Saving changes to Google Sheets…');
+  try {
+    const res = await apiPost({
+      staff: state.staff,
+      records: state.records,
+      quotes: state.quotes,
+      notes: state.notes,
+      tasks: state.tasks,
+      deletedNoteIds: state.deletedNoteIds,
+      deletedTaskIds: state.deletedTaskIds
+    });
+
+    if (res.workspace) {
+      applyServerWorkspace(res.workspace);
+    } else {
+      state.revision = Number(res.revision || state.revision + 1);
+      state.lastSavedAt = res.savedAt || new Date().toISOString();
+      state.deletedNoteIds = [];
+      state.deletedTaskIds = [];
+      state.pendingSync = false;
+      saveLocalCache();
+    }
+
+    setSyncStatus('ok', `Synced to Google Sheets (Rev #${state.revision}).`);
+    renderAllActive();
+    if (toastMsg) toast(toastMsg);
+    return true;
+  } catch (err) {
+    console.error('Push failed:', err);
+    setSyncStatus('pending', 'Saved locally; server sync pending: ' + err.message);
+    toast('Saved on this device; server sync pending.');
+    return false;
+  }
+}
+
+async function syncSheets(opts = {}) {
+  const silent = !!opts.silent;
+  const url = getGasUrl();
+  if (!url) {
+    setSyncStatus('unconfigured', 'Enter your Apps Script Web App URL to connect.');
+    if (!silent) toast('Configure Google Apps Script URL in Settings first.');
+    return;
+  }
+  if (syncInFlight) return;
+  syncInFlight = true;
+
+  try {
+    if (state.pendingSync) {
+      await pushWorkspace(silent ? '' : 'Local pending edits synced with server.');
+      return;
+    }
+
+    if (!silent) setSyncStatus('syncing', 'Fetching latest server data…');
+    const data = await apiGet({ api: '1' });
+    if (!data || data.ok === false) {
+      throw new Error((data && data.error) || 'Failed to read workspace data.');
+    }
+
+    const incomingRev = Number((data.meta && data.meta.revision) || 0);
+    const changed = incomingRev !== state.revision || (data.meta && data.meta.lastSavedAt) !== state.lastSavedAt;
+
+    if (state.dirtyAttendance) {
+      if (changed) toast('Another system updated the sheet. Save or lock attendance to refresh.');
+      setSyncStatus('ok', `Connected (Rev #${incomingRev}) · Draft edit open`);
+      return;
+    }
+
+    applyServerWorkspace(data);
+    setSyncStatus('ok', `Synced with Google Sheets (Rev #${state.revision}).`);
+    renderAllActive();
+    if (!silent) toast('Data refreshed from server.');
+    else if (changed) toast('Updated from server.');
+  } catch (err) {
+    console.error('Sync error:', err);
+    setSyncStatus('error', err.message || 'Unable to sync with server.');
+    if (!silent) toast(err.message || 'Server sync failed.');
+  } finally {
+    syncInFlight = false;
+  }
+}
+
+async function pollServer() {
+  const url = getGasUrl();
+  if (!url || !navigator.onLine || document.visibilityState !== 'visible' || syncInFlight) return;
+  if (state.pendingSync) {
+    await syncSheets({ silent: true });
+    return;
+  }
+  pollCount += 1;
+  if (pollCount % 3 === 0 || !state.revision) {
+    await syncSheets({ silent: true });
+    return;
+  }
+  try {
+    const check = await apiGet({ api: '1', check: '1' });
+    if (check && check.ok) {
+      const serverRev = Number(check.revision || 0);
+      if (serverRev !== state.revision || (check.lastSavedAt && check.lastSavedAt !== state.lastSavedAt)) {
+        await syncSheets({ silent: true });
+      }
+    }
+  } catch (e) {}
+}
+
+function go(page) {
+  document.querySelectorAll('.page').forEach(p => p.classList.toggle('active', p.id === page));
+  document.querySelectorAll('.nav button[data-page]').forEach(b => b.classList.toggle('active', b.dataset.page === page));
+  const titles = {
+    dashboard: 'Dashboard',
+    attendance: 'Update Attendance',
+    monthly: 'Monthly View',
+    staff: 'Staff Directory',
+    reports: 'Reports & Print',
+    settings: 'Settings & Sync'
+  };
+  const crumb = document.getElementById('crumb');
+  if (crumb) crumb.textContent = titles[page] || page;
+
+  if (page === 'dashboard') renderDashboard();
+  if (page === 'attendance') renderAttendance();
+  if (page === 'monthly') renderMonthly();
+  if (page === 'staff') renderStaff();
+  if (page === 'settings') renderSettings();
+}
+
+function updateClock() {
+  const now = new Date();
+  const s = now.getSeconds();
+  const m = now.getMinutes();
+  const h = now.getHours() % 12;
+  const sDeg = s * 6;
+  const mDeg = m * 6 + s * 0.1;
+  const hDeg = h * 30 + m * 0.5;
+
+  const hh = document.getElementById('hourHand');
+  const mh = document.getElementById('minuteHand');
+  const sh = document.getElementById('secondHand');
+  if (hh) hh.style.transform = `rotate(${hDeg}deg)`;
+  if (mh) mh.style.transform = `rotate(${mDeg}deg)`;
+  if (sh) sh.style.transform = `rotate(${sDeg}deg)`;
+
+  const clockEl = document.getElementById('clock');
+  const dateEl = document.getElementById('todayline');
+  if (clockEl) clockEl.textContent = now.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+  if (dateEl) dateEl.textContent = now.toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+}
+
+function renderQuote() {
+  const today = localDateKey(new Date());
+  const list = state.quotes.length ? state.quotes : DEFAULT_QUOTES;
+  const exact = state.quotes.find(q => q.date === today);
+  const dayIndex = Math.floor(Date.now() / 86400000) % list.length;
+  const picked = exact || list[dayIndex] || DEFAULT_QUOTES[0];
+  const qEl = document.getElementById('dailyQuote');
+  const aEl = document.getElementById('quoteAuthor');
+  if (qEl) qEl.textContent = `“${picked.quote}”`;
+  if (aEl) aEl.textContent = picked.author || 'Daily pharmaceutical quote';
+}
+
+function shiftCalendar(delta) {
+  calMonth += delta;
+  if (calMonth < 0) { calMonth = 11; calYear -= 1; }
+  if (calMonth > 11) { calMonth = 0; calYear += 1; }
+  renderCalendar();
+}
+
+function selectCalendarDate(dateKey) {
+  selectedCalDate = dateKey;
+  renderCalendar();
+  renderNotes();
+}
+
+function renderCalendar() {
+  const label = document.getElementById('calendarLabel');
+  const grid = document.getElementById('calendarGrid');
+  const selText = document.getElementById('calendarSelected');
+  if (!grid || !label) return;
+
+  const first = new Date(calYear, calMonth, 1);
+  label.textContent = first.toLocaleDateString('en-IN', { month: 'long', year: 'numeric' });
+
+  const daysInMonth = new Date(calYear, calMonth + 1, 0).getDate();
+  const startDow = first.getDay();
+  const todayKey = localDateKey(new Date());
+  const noteDates = new Set(state.notes.map(n => n.date));
+
+  let html = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map(d => `<span>${d}</span>`).join('');
+  for (let i = 0; i < startDow; i++) html += '<span></span>';
+  for (let d = 1; d <= daysInMonth; d++) {
+    const key = `${calYear}-${String(calMonth + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+    const cls = [
+      key === todayKey ? 'today' : '',
+      key === selectedCalDate ? 'selected' : '',
+      noteDates.has(key) ? 'has-note' : ''
+    ].filter(Boolean).join(' ');
+    html += `<button type="button" class="${cls}" onclick="selectCalendarDate('${key}')">${d}</button>`;
+  }
+  grid.innerHTML = html;
+  if (selText) selText.textContent = `Selected: ${formatReadableDate(selectedCalDate)}`;
+}
+
+function renderNotes() {
+  const listEl = document.getElementById('noteList');
+  const lbl = document.getElementById('noteDateLabel');
+  if (!listEl) return;
+  const todayKey = localDateKey(new Date());
+  if (lbl) lbl.textContent = selectedCalDate === todayKey ? 'Today' : formatReadableDate(selectedCalDate);
+
+  const items = state.notes.filter(n => n.date === selectedCalDate);
+  if (!items.length) {
+    listEl.innerHTML = '<div style="color:var(--muted);font-size:11px;padding:8px 0">No notes for this date.</div>';
+    return;
+  }
+  listEl.innerHTML = items.map(n => `
+    <div class="note-item">
+      <span>${esc(n.text)}<small>${esc(n.createdBy || 'HR')}</small></span>
+      <button type="button" title="Delete note" onclick="deleteNote('${esc(n.id)}')">✕</button>
+    </div>
+  `).join('');
+}
+
+async function addNote() {
+  const input = document.getElementById('noteInput');
+  const text = (input && input.value || '').trim();
+  if (!text) return;
+  const now = new Date().toISOString();
+  state.notes.push({
+    id: 'NOTE_' + Date.now() + '_' + Math.floor(Math.random() * 1000),
+    date: selectedCalDate,
+    text,
+    createdBy: 'HR',
+    updatedAt: now
+  });
+  input.value = '';
+  renderCalendar();
+  renderNotes();
+  await pushWorkspace('Note added & synced.');
+}
+
+async function deleteNote(id) {
+  state.notes = state.notes.filter(n => n.id !== id);
+  if (!state.deletedNoteIds.includes(id)) state.deletedNoteIds.push(id);
+  renderCalendar();
+  renderNotes();
+  await pushWorkspace('Note deleted & synced.');
+}
+
+function renderTasks() {
+  const listEl = document.getElementById('taskList');
+  const countEl = document.getElementById('taskCount');
+  if (!listEl) return;
+
+  const doneCount = state.tasks.filter(t => t.status === 'Done').length;
+  if (countEl) countEl.textContent = `${doneCount}/${state.tasks.length} done`;
+
+  if (!state.tasks.length) {
+    listEl.innerHTML = '<div style="color:var(--muted);font-size:11px;padding:8px 0">No work activities added yet.</div>';
+    return;
+  }
+  listEl.innerHTML = state.tasks.map(t => {
+    const isDone = t.status === 'Done';
+    return `
+      <div class="task-item ${isDone ? 'done' : ''}">
+        <input type="checkbox" ${isDone ? 'checked' : ''} onchange="toggleTask('${esc(t.id)}')">
+        <span>${esc(t.title)}<small>${esc(t.dueDate || '')}</small></span>
+        <button type="button" title="Delete task" onclick="deleteTask('${esc(t.id)}')">✕</button>
+      </div>
+    `;
+  }).join('');
+}
+
+async function addTask() {
+  const input = document.getElementById('taskInput');
+  const title = (input && input.value || '').trim();
+  if (!title) return;
+  const now = new Date().toISOString();
+  state.tasks.push({
+    id: 'TASK_' + Date.now() + '_' + Math.floor(Math.random() * 1000),
+    title,
+    dueDate: selectedCalDate,
+    status: 'Pending',
+    assignedTo: 'HR',
+    createdAt: now,
+    updatedAt: now
+  });
+  input.value = '';
+  renderTasks();
+  await pushWorkspace('Task added & synced.');
+}
+
+async function toggleTask(id) {
+  const t = state.tasks.find(x => x.id === id);
+  if (!t) return;
+  t.status = t.status === 'Done' ? 'Pending' : 'Done';
+  t.updatedAt = new Date().toISOString();
+  renderTasks();
+  await pushWorkspace('Task updated & synced.');
+}
+
+async function deleteTask(id) {
+  state.tasks = state.tasks.filter(x => x.id !== id);
+  if (!state.deletedTaskIds.includes(id)) state.deletedTaskIds.push(id);
+  renderTasks();
+  await pushWorkspace('Task deleted & synced.');
+}
+
+function getActiveStaff() {
+  return state.staff.filter(s => s.active !== false);
+}
+
+function getAllMonthKeys() {
+  const set = new Set([localMonthKey(new Date())]);
+  Object.keys(state.records || {}).forEach(d => {
+    if (/^\d{4}-\d{2}/.test(d)) set.add(d.slice(0, 7));
+  });
+  return Array.from(set).sort().reverse();
+}
+
+function calcStaffMonthPct(empId, monthKey) {
+  let present = 0, absent = 0, half = 0, holiday = 0;
+  Object.keys(state.records || {}).forEach(date => {
+    if (!date.startsWith(monthKey)) return;
+    const rec = state.records[date] && state.records[date][empId];
+    if (!rec) return;
+    if (rec.status === 'Present') present++;
+    else if (rec.status === 'Absent') absent++;
+    else if (rec.status === 'Half-day') half++;
+    else if (rec.status === 'Holiday') holiday++;
+  });
+  const working = present + absent + half;
+  const pct = working > 0 ? Math.round(((present + half * 0.5) / working) * 100) : 0;
+  return { present, absent, half, holiday, working, pct };
+}
+
+function renderDashboard() {
+  renderQuote();
+  renderCalendar();
+  renderNotes();
+  renderTasks();
+
+  const today = localDateKey(new Date());
+  const dayRecs = state.records[today] || {};
+  const active = getActiveStaff();
+
+  let present = 0, absent = 0, half = 0, holiday = 0;
+  const presentList = [];
+
+  const staffIds = new Set(active.map(s => s.id));
+  Object.keys(dayRecs).forEach(id => staffIds.add(id));
+
+  staffIds.forEach(id => {
+    const r = dayRecs[id];
+    if (!r || !r.status) return;
+    if (r.status === 'Present') {
+      present++;
+      const st = state.staff.find(s => s.id === id);
+      presentList.push({
+        id,
+        name: (st && st.name) || r.name || id,
+        dept: (st && st.dept) || '—',
+        by: r.by || 'HR'
+      });
+    } else if (r.status === 'Absent') absent++;
+    else if (r.status === 'Half-day') half++;
+    else if (r.status === 'Holiday') holiday++;
+  });
+
+  const setTxt = (id, val) => { const e = document.getElementById(id); if (e) e.textContent = String(val); };
+  setTxt('sPresent', present);
+  setTxt('sAbsent', absent);
+  setTxt('sHalf', half);
+  setTxt('sHoliday', holiday);
+  setTxt('legendPresent', present);
+  setTxt('legendAbsent', absent);
+  setTxt('legendHalf', half);
+  setTxt('legendHoliday', holiday);
+  setTxt('dashDate', formatReadableDate(today));
+
+  const totalMarked = present + absent + half + holiday;
+  const workingTotal = present + absent + half;
+  const rate = workingTotal > 0 ? Math.round(((present + half * 0.5) / workingTotal) * 100) : 0;
+  setTxt('attendanceRate', `${rate}%`);
+
+  const donut = document.querySelector('.donut');
+  if (donut) {
+    if (totalMarked === 0) {
+      donut.style.background = '#e5ebf0';
+    } else {
+      const p1 = (present / totalMarked) * 100;
+      const p2 = p1 + (absent / totalMarked) * 100;
+      const p3 = p2 + (half / totalMarked) * 100;
+      donut.style.background = `conic-gradient(#16845b 0 ${p1}%, #c94b53 ${p1}% ${p2}%, #e3a53a ${p2}% ${p3}%, #aab8c5 ${p3}% 100%)`;
+    }
+  }
+
+  const monthSel = document.getElementById('dashMonth');
+  if (monthSel) {
+    const curVal = monthSel.value;
+    const months = getAllMonthKeys();
+    monthSel.innerHTML = months.map(m => {
+      const [y, mo] = m.split('-').map(Number);
+      const lbl = new Date(y, mo - 1, 1).toLocaleDateString('en-IN', { month: 'short', year: 'numeric' });
+      return `<option value="${m}">${lbl}</option>`;
+    }).join('');
+    monthSel.value = months.includes(curVal) ? curVal : months[0];
+  }
+
+  const chosenMonth = (monthSel && monthSel.value) || localMonthKey(new Date());
+  const barsEl = document.getElementById('staffBars');
+  if (barsEl) {
+    barsEl.innerHTML = active.length
+      ? active.map(s => {
+          const stats = calcStaffMonthPct(s.id, chosenMonth);
+          return `
+            <div class="baritem">
+              <span title="${esc(s.name)}" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(s.name)}</span>
+              <div class="bartrack"><span style="width:${stats.pct}%"></span></div>
+              <b style="text-align:right;color:var(--navy)">${stats.pct}%</b>
+            </div>
+          `;
+        }).join('')
+      : '<div style="color:var(--muted);font-size:11px">No active staff.</div>';
+  }
+
+  const recentEl = document.getElementById('recentRows');
+  if (recentEl) {
+    recentEl.innerHTML = presentList.length
+      ? presentList.map(p => `
+          <tr>
+            <td><div class="staff"><div class="initial">${esc(initials(p.name))}</div><div><b>${esc(p.name)}</b></div></div></td>
+            <td>${esc(p.id)}</td>
+            <td>${esc(p.dept)}</td>
+            <td><span class="pill p-present">${esc(p.by)}</span></td>
+          </tr>
+        `).join('')
+      : '<tr><td colspan="4" class="empty">No staff marked Present for today yet.</td></tr>';
+  }
+}
+
+function isUnlockedFor(dateKey) {
+  return state.unlockedDate === dateKey;
+}
+
+function unlock() {
+  const dateKey = document.getElementById('attDate').value || localDateKey(new Date());
+  if (state.unlockedDate === dateKey) {
+    state.unlockedDate = null;
+    state.dirtyAttendance = false;
+  } else {
+    state.unlockedDate = dateKey;
+  }
+  renderAttendance();
+}
+
+function setStatus(empId, status) {
+  const dateKey = document.getElementById('attDate').value;
+  if (!isUnlockedFor(dateKey)) {
+    toast('Select "Edit attendance" first.');
+    return;
+  }
+  state.records[dateKey] = state.records[dateKey] || {};
+  const existing = state.records[dateKey][empId] || {};
+  const st = state.staff.find(s => s.id === empId);
+  state.records[dateKey][empId] = {
+    ...existing,
+    status,
+    by: existing.by || 'HR',
+    approved: false,
+    updatedAt: new Date().toISOString(),
+    name: (st && st.name) || existing.name || ''
+  };
+  state.dirtyAttendance = true;
+  renderAttendance();
+}
+
+function setRemark(empId, remark) {
+  const dateKey = document.getElementById('attDate').value;
+  if (!isUnlockedFor(dateKey)) return;
+  state.records[dateKey] = state.records[dateKey] || {};
+  const existing = state.records[dateKey][empId] || {};
+  const st = state.staff.find(s => s.id === empId);
+  state.records[dateKey][empId] = {
+    ...existing,
+    remark,
+    by: existing.by || 'HR',
+    approved: false,
+    updatedAt: new Date().toISOString(),
+    name: (st && st.name) || existing.name || ''
+  };
+  state.dirtyAttendance = true;
+}
+
+function markAll(status) {
+  const dateKey = document.getElementById('attDate').value;
+  if (!isUnlockedFor(dateKey)) {
+    toast('Click "Edit attendance" first to unlock.');
+    return;
+  }
+  state.records[dateKey] = state.records[dateKey] || {};
+  const now = new Date().toISOString();
+  getActiveStaff().forEach(s => {
+    const existing = state.records[dateKey][s.id] || {};
+    state.records[dateKey][s.id] = {
+      ...existing,
+      status,
+      by: 'HR',
+      approved: false,
+      updatedAt: now,
+      name: s.name
+    };
+  });
+  state.dirtyAttendance = true;
+  renderAttendance();
+}
+
+async function saveAttendance() {
+  const dateKey = document.getElementById('attDate').value;
+  state.unlockedDate = null;
+  state.dirtyAttendance = false;
+  renderAttendance();
+  await pushWorkspace(`Attendance saved & synced for ${formatReadableDate(dateKey)}.`);
+}
+
+async function approveAttendance() {
+  const dateKey = document.getElementById('attDate').value;
+  const day = state.records[dateKey] || {};
+  const now = new Date().toISOString();
+  let count = 0;
+  Object.keys(day).forEach(id => {
+    if (day[id] && (day[id].status || day[id].remark)) {
+      day[id].approved = true;
+      day[id].updatedAt = now;
+      count++;
+    }
+  });
+  if (!count) {
+    toast('No attendance records saved for this date.');
+    return;
+  }
+  renderAttendance();
+  await pushWorkspace(`Attendance approved & synced for ${formatReadableDate(dateKey)}.`);
+}
+
+function renderAttendance() {
+  const dateEl = document.getElementById('attDate');
+  if (!dateEl) return;
+  if (!dateEl.value) dateEl.value = localDateKey(new Date());
+  const dateKey = dateEl.value;
+  const unlocked = isUnlockedFor(dateKey);
+
+  const lockBadge = document.getElementById('lockStatus');
+  const unlockBtn = document.getElementById('unlockBtn');
+  const saveBtn = document.getElementById('saveBtn');
+  if (lockBadge) {
+    lockBadge.textContent = unlocked ? 'Unlocked' : 'Locked';
+    lockBadge.className = 'pill ' + (unlocked ? 'p-present' : 'p-pending');
+  }
+  if (unlockBtn) unlockBtn.textContent = unlocked ? '🔒 Lock editing' : '✎ Edit attendance';
+  if (saveBtn) saveBtn.disabled = !unlocked;
+
+  const q = (document.getElementById('attSearch')?.value || '').trim().toLowerCase();
+  const dept = document.getElementById('attFilter')?.value || '';
+  const dayRecs = state.records[dateKey] || {};
+
+  const list = state.staff.filter(s => s.active !== false || dayRecs[s.id]);
+  const filtered = list.filter(s => {
+    const matchQ = !q || s.name.toLowerCase().includes(q) || s.id.toLowerCase().includes(q) || s.dept.toLowerCase().includes(q);
+    const matchD = !dept || s.dept === dept;
+    return matchQ && matchD;
+  });
+
+  const tbody = document.getElementById('attendanceRows');
+  if (tbody) {
+    const statuses = [
+      { label: 'Present', cls: 'present' },
+      { label: 'Absent', cls: 'absent' },
+      { label: 'Holiday', cls: 'holiday' },
+      { label: 'Half-day', cls: 'halfday' }
+    ];
+    tbody.innerHTML = filtered.length ? filtered.map(s => {
+      const rec = dayRecs[s.id] || {};
+      const st = rec.status || '';
+      const buttons = statuses.map(o => `
+        <button type="button"
+          class="status-3d ${o.cls} ${st === o.label ? 'selected' : ''}"
+          ${unlocked ? '' : 'disabled'}
+          onclick="setStatus('${esc(s.id)}','${o.label}')">${o.label}</button>
+      `).join('');
+      return `
+        <tr>
+          <td><div class="staff"><div class="initial">${esc(initials(s.name))}</div><div><b>${esc(s.name)}</b><small>${esc(s.id)}${s.active === false ? ' · Inactive' : ''}</small></div></div></td>
+          <td>${esc(s.dept)}</td>
+          <td><div class="status-buttons">${buttons}</div></td>
+          <td><input class="remark" placeholder="Remark…" value="${esc(rec.remark || '')}" ${unlocked ? '' : 'disabled'} oninput="setRemark('${esc(s.id)}', this.value)"></td>
+          <td>${esc(rec.by || '—')}</td>
+        </tr>
+      `;
+    }).join('') : '<tr><td colspan="5" class="empty">No matching staff found.</td></tr>';
+  }
+
+  const foot = document.getElementById('attendanceFoot');
+  if (foot) foot.textContent = `${filtered.length} staff shown`;
+
+  const entries = Object.values(dayRecs).filter(r => r && (r.status || r.remark));
+  const allApproved = entries.length > 0 && entries.every(r => r.approved === true);
+  const appBadge = document.getElementById('approvalBadge');
+  const appText = document.getElementById('approvalText');
+  const appBtn = document.getElementById('approveBtn');
+
+  if (allApproved) {
+    if (appBadge) { appBadge.textContent = 'Approved'; appBadge.className = 'pill p-present'; }
+    if (appText) appText.textContent = `Attendance approved for ${formatReadableDate(dateKey)} (${entries.length} entries).`;
+    if (appBtn) appBtn.disabled = true;
+  } else if (entries.length > 0) {
+    if (appBadge) { appBadge.textContent = 'Pending approval'; appBadge.className = 'pill p-pending'; }
+    if (appText) appText.textContent = `${entries.length} saved entries awaiting HR approval.`;
+    if (appBtn) appBtn.disabled = unlocked;
+  } else {
+    if (appBadge) { appBadge.textContent = 'Awaiting submission'; appBadge.className = 'pill p-pending'; }
+    if (appText) appText.textContent = 'No attendance submitted for this date.';
+    if (appBtn) appBtn.disabled = true;
+  }
+}
+
+function shortCode(status) {
+  if (status === 'Present') return { code: 'P', cls: 'p-present' };
+  if (status === 'Absent') return { code: 'A', cls: 'p-absent' };
+  if (status === 'Half-day') return { code: 'HD', cls: 'p-half' };
+  if (status === 'Holiday') return { code: 'H', cls: 'p-holiday' };
+  return { code: '–', cls: '' };
+}
+
+function renderMonthly() {
+  const pick = document.getElementById('monthPick');
+  if (!pick) return;
+  if (!pick.value) pick.value = localMonthKey(new Date());
+  const monthKey = pick.value;
+  const [y, m] = monthKey.split('-').map(Number);
+  const days = new Date(y, m, 0).getDate();
+
+  const staffList = state.staff.filter(s => {
+    if (s.active !== false) return true;
+    return Object.keys(state.records).some(d => d.startsWith(monthKey) && state.records[d]?.[s.id]);
+  });
+
+  const tbl = document.getElementById('monthlyTable');
+  if (tbl) {
+    let thead = '<thead><tr><th>Staff member</th><th>Dept</th>';
+    for (let d = 1; d <= days; d++) {
+      const isSun = new Date(y, m - 1, d).getDay() === 0;
+      thead += `<th style="text-align:center;${isSun ? 'color:#c94b53;background:#fff4f4' : ''}">${d}</th>`;
+    }
+    thead += '<th>P</th><th>A</th><th>H</th><th>HD</th><th>%</th></tr></thead>';
+
+    let tbody = '<tbody>';
+    staffList.forEach(s => {
+      let p = 0, a = 0, h = 0, hd = 0;
+      tbody += `<tr><td><b>${esc(s.name)}</b></td><td>${esc(s.dept)}</td>`;
+      for (let d = 1; d <= days; d++) {
+        const dk = `${monthKey}-${String(d).padStart(2, '0')}`;
+        const rec = state.records[dk]?.[s.id];
+        const st = rec ? rec.status : '';
+        if (st === 'Present') p++;
+        else if (st === 'Absent') a++;
+        else if (st === 'Holiday') h++;
+        else if (st === 'Half-day') hd++;
+        const sc = shortCode(st);
+        tbody += `<td style="text-align:center">${sc.cls ? `<span class="pill ${sc.cls}">${sc.code}</span>` : '–'}</td>`;
+      }
+      const working = p + a + hd;
+      const pct = working > 0 ? Math.round(((p + hd * 0.5) / working) * 100) : 0;
+      tbody += `<td><b>${p}</b></td><td>${a}</td><td>${h}</td><td>${hd}</td><td><b>${pct}%</b></td></tr>`;
+    });
+    tbody += '</tbody>';
+    tbl.innerHTML = thead + tbody;
+  }
+
+  const sumEl = document.getElementById('monthlySummary');
+  if (sumEl) {
+    sumEl.innerHTML = staffList.length ? staffList.map(s => {
+      const st = calcStaffMonthPct(s.id, monthKey);
+      const remarks = [];
+      Object.keys(state.records).sort().forEach(dk => {
+        if (dk.startsWith(monthKey) && state.records[dk]?.[s.id]?.remark) {
+          remarks.push(`${dk.slice(8)}: ${state.records[dk][s.id].remark}`);
+        }
+      });
+      return `
+        <tr>
+          <td><b>${esc(s.name)}</b></td>
+          <td>${st.present}</td>
+          <td>${st.absent}</td>
+          <td>${st.holiday}</td>
+          <td>${st.half}</td>
+          <td><div style="display:flex;align-items:center;gap:8px"><div class="progress"><span style="width:${st.pct}%"></span></div><b>${st.pct}%</b></div></td>
+          <td>${esc(remarks.slice(0, 3).join('; ') || '—')}</td>
+        </tr>
+      `;
+    }).join('') : '<tr><td colspan="7" class="empty">No staff records for this month.</td></tr>';
+  }
+}
+
+async function markSundaysHoliday() {
+  const pick = document.getElementById('monthPick');
+  const monthKey = (pick && pick.value) || localMonthKey(new Date());
+  const [y, m] = monthKey.split('-').map(Number);
+  const days = new Date(y, m, 0).getDate();
+  const active = getActiveStaff();
+  const now = new Date().toISOString();
+  let updated = 0;
+
+  for (let d = 1; d <= days; d++) {
+    if (new Date(y, m - 1, d).getDay() !== 0) continue;
+    const dk = `${monthKey}-${String(d).padStart(2, '0')}`;
+    state.records[dk] = state.records[dk] || {};
+    active.forEach(s => {
+      if (!state.records[dk][s.id] || !state.records[dk][s.id].status) {
+        state.records[dk][s.id] = {
+          status: 'Holiday',
+          remark: 'Sunday',
+          by: 'HR',
+          approved: false,
+          updatedAt: now,
+          name: s.name
+        };
+        updated++;
+      }
+    });
+  }
+  renderMonthly();
+  if (updated > 0) {
+    await pushWorkspace(`Marked ${updated} Sunday entries as Holiday & synced.`);
+  } else {
+    toast('All Sundays in this month are already marked.');
+  }
+}
+
+function printMonthly() {
+  const pick = document.getElementById('monthPick');
+  const monthKey = (pick && pick.value) || localMonthKey(new Date());
+  go('reports');
+  document.getElementById('reportType').value = 'month';
+  reportTypeChange();
+  document.getElementById('reportDate').value = `${monthKey}-01`;
+  generateReport();
+  setTimeout(() => window.print(), 250);
+}
+
+function renderStaff() {
+  const q = (document.getElementById('staffSearch')?.value || '').trim().toLowerCase();
+  const curMonth = localMonthKey(new Date());
+  const filtered = state.staff.filter(s =>
+    !q || s.name.toLowerCase().includes(q) || s.dept.toLowerCase().includes(q) || s.id.toLowerCase().includes(q)
+  );
+  const tbody = document.getElementById('staffRows');
+  if (!tbody) return;
+
+  tbody.innerHTML = filtered.length ? filtered.map(s => {
+    const st = calcStaffMonthPct(s.id, curMonth);
+    const active = s.active !== false;
+    return `
+      <tr>
+        <td><div class="staff"><div class="initial">${esc(initials(s.name))}</div><div><b>${esc(s.name)}</b><small>${esc(s.id)}</small></div></div></td>
+        <td>${esc(s.dept)}</td>
+        <td><div style="display:flex;align-items:center;gap:8px"><div class="progress"><span style="width:${st.pct}%"></span></div><b>${st.pct}%</b></div></td>
+        <td><span class="pill ${active ? 'p-present' : 'p-holiday'}">${active ? 'Active' : 'Removed (History kept)'}</span></td>
+        <td>
+          <button class="btn soft" onclick="openStaffModal('${esc(s.id)}')">Edit</button>
+          ${active
+            ? `<button class="btn danger" onclick="toggleStaffActive('${esc(s.id)}', false)">Remove</button>`
+            : `<button class="btn outline" onclick="toggleStaffActive('${esc(s.id)}', true)">Restore</button>`
+          }
+        </td>
+      </tr>
+    `;
+  }).join('') : '<tr><td colspan="5" class="empty">No matching staff members.</td></tr>';
+}
+
+function openStaffModal(id = '') {
+  const modal = document.getElementById('staffModal');
+  const title = document.getElementById('staffModalTitle');
+  const nameIn = document.getElementById('newName');
+  const deptIn = document.getElementById('newDept');
+  const idIn = document.getElementById('editStaffId');
+  if (!modal) return;
+
+  if (id) {
+    const st = state.staff.find(s => s.id === id);
+    if (!st) return;
+    title.textContent = 'Edit staff member';
+    nameIn.value = st.name;
+    deptIn.value = st.dept;
+    idIn.value = st.id;
+  } else {
+    title.textContent = 'Add staff member';
+    nameIn.value = '';
+    deptIn.value = 'Administration';
+    idIn.value = '';
+  }
+  modal.classList.add('show');
+}
+
+function closeStaffModal() {
+  const modal = document.getElementById('staffModal');
+  if (modal) modal.classList.remove('show');
+}
+
+async function saveStaff() {
+  const name = (document.getElementById('newName')?.value || '').trim().toUpperCase();
+  const dept = document.getElementById('newDept')?.value || 'Administration';
+  const editId = document.getElementById('editStaffId')?.value || '';
+  if (!name) {
+    toast('Enter staff name.');
+    return;
+  }
+  const now = new Date().toISOString();
+  if (editId) {
+    const st = state.staff.find(s => s.id === editId);
+    if (st) {
+      st.name = name;
+      st.dept = dept;
+      st.updatedAt = now;
+    }
+  } else {
+    const nums = state.staff.map(s => Number(String(s.id).replace(/\D/g, '')) || 2600);
+    const nextNum = (nums.length ? Math.max(...nums) : 2600) + 1;
+    state.staff.push({ id: 'EMP' + nextNum, name, dept, active: true, updatedAt: now });
+  }
+  closeStaffModal();
+  renderStaff();
+  await pushWorkspace('Staff directory updated & synced.');
+}
+
+async function toggleStaffActive(id, active) {
+  const st = state.staff.find(s => s.id === id);
+  if (!st) return;
+  st.active = active;
+  st.updatedAt = new Date().toISOString();
+  renderStaff();
+  await pushWorkspace(active ? 'Staff restored & synced.' : 'Staff removed (historical records preserved) & synced.');
+}
+
+function reportTypeChange() {
+  const type = document.getElementById('reportType')?.value;
+  const endWrap = document.getElementById('reportEndWrap');
+  const startEl = document.getElementById('reportDate');
+  const endEl = document.getElementById('reportEnd');
+  if (endWrap) endWrap.style.display = type === 'week' ? 'grid' : 'none';
+  if (type === 'week' && startEl && endEl && startEl.value && !endEl.value) {
+    const [y, m, d] = startEl.value.split('-').map(Number);
+    const end = new Date(y, m - 1, d + 6);
+    endEl.value = localDateKey(end);
+  }
+}
+
+function generateReport() {
+  const type = document.getElementById('reportType')?.value || 'day';
+  const startStr = document.getElementById('reportDate')?.value || localDateKey(new Date());
+  const endStr = document.getElementById('reportEnd')?.value || startStr;
+  const out = document.getElementById('reportOutput');
+  if (!out) return;
+
+  const dates = [];
+  if (type === 'day') {
+    dates.push(startStr);
+  } else if (type === 'week') {
+    const [sy, sm, sd] = startStr.split('-').map(Number);
+    const [ey, em, ed] = endStr.split('-').map(Number);
+    let cur = new Date(sy, sm - 1, sd);
+    const end = new Date(ey, em - 1, ed);
+    if (end < cur) { toast('End date must be after start date.'); return; }
+    for (let i = 0; i < 31 && cur <= end; i++) {
+      dates.push(localDateKey(cur));
+      cur.setDate(cur.getDate() + 1);
+    }
+  } else {
+    const monthKey = startStr.slice(0, 7);
+    const [y, m] = monthKey.split('-').map(Number);
+    const days = new Date(y, m, 0).getDate();
+    for (let d = 1; d <= days; d++) {
+      dates.push(`${monthKey}-${String(d).padStart(2, '0')}`);
+    }
+  }
+
+  const staffList = state.staff.filter(s =>
+    s.active !== false || dates.some(dk => state.records[dk]?.[s.id])
+  );
+
+  let totalP = 0, totalA = 0, totalHD = 0, totalH = 0;
+  const rowsHtml = staffList.map(s => {
+    let p = 0, a = 0, hd = 0, h = 0;
+    const cells = dates.map(dk => {
+      const rec = state.records[dk]?.[s.id];
+      const st = rec ? rec.status : '';
+      if (st === 'Present') p++;
+      else if (st === 'Absent') a++;
+      else if (st === 'Half-day') hd++;
+      else if (st === 'Holiday') h++;
+      return `<td>${shortCode(st).code}</td>`;
+    }).join('');
+    totalP += p; totalA += a; totalHD += hd; totalH += h;
+    const working = p + a + hd;
+    const pct = working > 0 ? Math.round(((p + hd * 0.5) / working) * 100) : 0;
+    return `<tr><td><b>${esc(s.name)}</b></td><td>${esc(s.dept)}</td>${cells}<td><b>${p}</b></td><td>${a}</td><td>${hd}</td><td>${h}</td><td><b>${pct}%</b></td></tr>`;
+  }).join('');
+
+  const workingAll = totalP + totalA + totalHD;
+  const avgPct = workingAll > 0 ? Math.round(((totalP + totalHD * 0.5) / workingAll) * 100) : 0;
+  const dateHeaders = dates.map(dk => `<th>${dk.slice(8)}</th>`).join('');
+  const subtitle = type === 'day'
+    ? `Daily Attendance Report · ${formatReadableDate(dates[0])}`
+    : type === 'week'
+      ? `Weekly Attendance Report · ${formatReadableDate(dates[0])} to ${formatReadableDate(dates[dates.length - 1])}`
+      : `Monthly Attendance Report · ${new Date(Number(dates[0].slice(0, 4)), Number(dates[0].slice(5, 7)) - 1, 1).toLocaleDateString('en-IN', { month: 'long', year: 'numeric' })}`;
+
+  out.innerHTML = `
+    <div class="reporttitle">
+      <h2>EMMCHAK FORMULATION PVT. LTD.</h2>
+      <p>${esc(subtitle)}</p>
+    </div>
+    <div class="reportsummary">
+      <div><b>${staffList.length}</b><small>Staff Listed</small></div>
+      <div><b>${totalP}</b><small>Present Entries</small></div>
+      <div><b>${totalHD}</b><small>Half-Day Entries</small></div>
+      <div><b>${avgPct}%</b><small>Overall Attendance</small></div>
+    </div>
+    <div class="report-table-scroll">
+      <table class="attendance-report-table">
+        <thead>
+          <tr><th>Staff</th><th>Dept</th>${dateHeaders}<th>P</th><th>A</th><th>HD</th><th>H</th><th>Rate</th></tr>
+        </thead>
+        <tbody>${rowsHtml}</tbody>
+      </table>
+    </div>
+    <div class="reportmeta">
+      <span>Legend: P = Present, A = Absent, HD = Half-day, H = Holiday</span>
+      <span>Generated: ${new Date().toLocaleString('en-IN')}</span>
+    </div>
+  `;
+}
+
+function renderSettings() {
+  const input = document.getElementById('gasWebAppUrl');
+  if (input) input.value = getGasUrl();
+  if (getGasUrl()) {
+    setSyncStatus(state.pendingSync ? 'pending' : 'ok',
+      state.pendingSync ? 'Pending local edits waiting to sync.' : `Connected (Rev #${state.revision}). Auto-sync active every 15s.`);
+  } else {
+    setSyncStatus('unconfigured', 'Enter your Apps Script Web App URL to connect.');
+  }
+}
+
+async function saveSheetUrl() {
+  const input = document.getElementById('gasWebAppUrl');
+  const url = (input && input.value || '').trim();
+  if (!url || !/^https:\/\/script\.google\.com\/macros\/s\/.+\/exec$/i.test(url)) {
+    toast('Please paste a valid Google Apps Script /exec URL.');
+    return;
+  }
+  setGasUrl(url);
+  await syncSheets({ silent: false });
+}
+
+async function copyShareUrl() {
+  const url = getGasUrl();
+  if (!url) {
+    toast('Save your Google Apps Script URL first.');
+    return;
+  }
+  const shareLink = `${window.location.origin}${window.location.pathname}?sheetUrl=${encodeURIComponent(url)}`;
+  try {
+    await navigator.clipboard.writeText(shareLink);
+    toast('Team Setup Link copied! Open it on any PC or mobile to connect.');
+  } catch (e) {
+    prompt('Copy this Team Setup Link and open on other devices:', shareLink);
+  }
+}
+
+function renderAllActive() {
+  const activePage = document.querySelector('.page.active')?.id || 'dashboard';
+  renderDashboard();
+  if (activePage === 'attendance') renderAttendance();
+  if (activePage === 'monthly') renderMonthly();
+  if (activePage === 'staff') renderStaff();
+  if (activePage === 'settings') renderSettings();
+}
+
+document.addEventListener('DOMContentLoaded', () => {
+  absorbShareUrlParam();
+  loadLocalCache();
+
+  const today = localDateKey(new Date());
+  const attDate = document.getElementById('attDate');
+  const monthPick = document.getElementById('monthPick');
+  const reportDate = document.getElementById('reportDate');
+  if (attDate) {
+    attDate.value = today;
+    attDate.addEventListener('change', () => {
+      state.unlockedDate = null;
+      state.dirtyAttendance = false;
+      renderAttendance();
+    });
+  }
+  if (monthPick) monthPick.value = today.slice(0, 7);
+  if (reportDate) reportDate.value = today;
+
+  document.querySelectorAll('.nav button[data-page]').forEach(btn => {
+    btn.addEventListener('click', () => go(btn.dataset.page));
+  });
+
+  document.getElementById('noteInput')?.addEventListener('keydown', e => { if (e.key === 'Enter') addNote(); });
+  document.getElementById('taskInput')?.addEventListener('keydown', e => { if (e.key === 'Enter') addTask(); });
+  document.getElementById('staffModal')?.addEventListener('click', e => {
+    if (e.target.id === 'staffModal') closeStaffModal();
+  });
+
+  updateClock();
+  setInterval(updateClock, 1000);
+
+  renderAllActive();
+  renderSettings();
+
+  if (getGasUrl()) syncSheets({ silent: true });
+
+  setInterval(pollServer, 15000);
+  window.addEventListener('focus', () => pollServer());
+  window.addEventListener('online', () => syncSheets({ silent: true }));
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') pollServer();
+  });
+});
+```
+
+---
+
+#### File 4: `sw.js`
+```javascript
+const CACHE_NAME = 'staffdaily-shell-v3';
+const SHELL_ASSETS = [
+  './',
+  './index.html',
+  './code.js',
+  './manifest.webmanifest',
+  './icons/icon-192.png',
+  './icons/icon-512.png'
+];
+
+self.addEventListener('install', event => {
+  self.skipWaiting();
+  event.waitUntil(
+    caches.open(CACHE_NAME).then(cache => cache.addAll(SHELL_ASSETS)).catch(() => {})
+  );
+});
+
+self.addEventListener('activate', event => {
+  event.waitUntil(
+    caches.keys()
+      .then(keys => Promise.all(keys.filter(k => k !== CACHE_NAME).map(k => caches.delete(k))))
+      .then(() => self.clients.claim())
+  );
+});
+
+self.addEventListener('fetch', event => {
+  const req = event.request;
+  if (req.method !== 'GET') return;
+
+  const url = new URL(req.url);
+  if (url.origin !== self.location.origin || url.hostname.includes('script.google')) {
+    return;
+  }
+
+  event.respondWith(
+    fetch(req)
+      .then(res => {
+        if (res && res.ok) {
+          const copy = res.clone();
+          caches.open(CACHE_NAME).then(c => c.put(req, copy)).catch(() => {});
+        }
+        return res;
+      })
+      .catch(() => caches.match(req))
+  );
+});
