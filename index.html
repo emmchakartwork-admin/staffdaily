@@ -32,7 +32,7 @@
  @page{size:A4 landscape;margin:5mm}
 }
 
-/* Vibrant, polished UI/UX refresh — static hero artwork, lively interface feedback */
+/* Vibrant, polished UI/UX refresh */
 :root{--navy:#182653;--navy2:#34458a;--teal:#08a6a0;--teal2:#e2fbf7;--ink:#26334d;--muted:#74809a;--line:#e7eaf3;--bg:#f5f6fc;--green:#169b70;--red:#e05b73;--amber:#d68a22;--shadow:0 12px 32px rgba(39,48,91,.085)}
 body{background:radial-gradient(ellipse at 85% 0%,#e9eaff 0,transparent 32%),linear-gradient(135deg,#f7f8ff,#f3fbfa 55%,#fff8f2);color:var(--ink)}
 .sidebar{background:linear-gradient(165deg,#202b5b 0%,#293b78 54%,#126d78 100%);box-shadow:8px 0 30px #202b5b18}
@@ -87,7 +87,6 @@ td{border-bottom-color:#edf0f7}tbody tr{transition:background .15s ease}tbody tr
 @media(max-width:700px){.hero-scene{min-height:330px}.hero-copy{padding:24px 18px}.hero-mountain{opacity:.75}.stats{grid-template-columns:repeat(2,minmax(0,1fr))}.topbar{background:linear-gradient(110deg,#202b5b,#087f85)}}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{transition:none!important;scroll-behavior:auto!important}}
 
-
 /* StaffDaily responsive desktop/tablet/mobile refinements */
 @media(max-width:700px){
  html,body{width:100%;overflow-x:hidden}
@@ -120,7 +119,6 @@ td{border-bottom-color:#edf0f7}tbody tr{transition:background .15s ease}tbody tr
 }
 @media(min-width:701px) and (max-width:1050px){.sidebar{width:190px}.content{padding:20px}.stats{grid-template-columns:repeat(2,minmax(0,1fr))}.topbar{padding:12px 20px}}
 @media(hover:none){button,.nav button{touch-action:manipulation}}
-
 </style>
 
 <style id="staffdaily-report-print-fix">
@@ -142,40 +140,6 @@ td{border-bottom-color:#edf0f7}tbody tr{transition:background .15s ease}tbody tr
   .reporttitle h2{font-size:10pt!important}
   .reportsummary{display:grid!important;grid-template-columns:repeat(4,1fr)!important}
 }
-
-/* StaffDaily responsive desktop/tablet/mobile refinements */
-@media(max-width:700px){
- html,body{width:100%;overflow-x:hidden}
- .shell{display:block;min-height:100vh;padding-bottom:calc(72px + env(safe-area-inset-bottom))}
- .sidebar{position:fixed;z-index:30;left:0;right:0;bottom:0;top:auto;width:100%;height:auto;min-height:64px;padding:6px 5px calc(6px + env(safe-area-inset-bottom));display:flex;flex-direction:row;align-items:center;justify-content:center;box-shadow:0 -5px 22px rgba(16,43,70,.16);border-radius:14px 14px 0 0}
- .brand,.sidebar>.navlabel,.sidefoot{display:none!important}
- .sidebar .nav{display:flex;flex:1;justify-content:space-around;gap:2px;min-width:0}
- .sidebar .nav button{display:flex;flex:1;flex-direction:column;justify-content:center;align-items:center;gap:3px;min-width:0;margin:0;padding:7px 2px;border-radius:9px;font-size:9px;line-height:1.1;text-align:center}
- .sidebar .nav button .ico{display:block;width:auto;font-size:18px;line-height:1.1}
- .sidebar .nav button span:not(.ico){display:block!important;max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:9px}
- .main{width:100%;min-width:0}
- .topbar{position:relative;min-height:76px;padding:10px 13px;gap:8px}
- .analog-clock{width:54px;height:54px;border-width:3px;box-shadow:0 0 0 3px #ffffff18,0 4px 12px #071a2c33}
- .analog-clock:before{inset:4px}.clock-number{font-size:7px}.hour-hand{height:13px}.minute-hand{height:18px}.second-hand{height:21px}
- .topright{gap:9px}.clock{text-align:right}.clock strong{font-size:13px}.clock small{font-size:8px}.clock small:last-child{display:none!important}.avatar{display:none}
- .crumb{font-size:10px;max-width:42%;line-height:1.25}
- .content{padding:15px 11px 24px;max-width:100%;overflow:hidden}
- .welcome{display:block}.welcome h1{font-size:21px}.welcome p{font-size:12px}.welcome .actions{margin-top:12px}
- .stats{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.stat{padding:11px;border-radius:10px}.stat strong{font-size:22px}
- .panel{max-width:100%;min-width:0}.panelhead{gap:8px;flex-wrap:wrap}.panelbody{padding:12px}
- .actions .btn,.btn{min-height:40px;padding:9px 11px}
- input,select,textarea{max-width:100%;min-width:0}
- .formrow{min-width:0}.table-wrap,.table-scroll,.report-table-scroll{max-width:100%;overflow-x:auto;-webkit-overflow-scrolling:touch}
- table{min-width:620px}.attendance-report-table{min-width:700px}
- .status-buttons{min-width:0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px}
- .status-3d{white-space:nowrap;padding:8px 5px;font-size:10px}
- .hero-scene{min-height:300px}.hero-copy{padding:20px 15px}
- .workspace-grid{grid-template-columns:minmax(0,1fr)}.workspace-grid .calendar-panel{grid-column:auto}
- .modal{width:calc(100vw - 24px);max-width:480px;margin:12px}
-}
-@media(min-width:701px) and (max-width:1050px){.sidebar{width:190px}.content{padding:20px}.stats{grid-template-columns:repeat(2,minmax(0,1fr))}.topbar{padding:12px 20px}}
-@media(hover:none){button,.nav button{touch-action:manipulation}}
-
 </style>
 </head>
 <body>
@@ -192,7 +156,7 @@ td{border-bottom-color:#edf0f7}tbody tr{transition:background .15s ease}tbody tr
  </nav>
  <div class="navlabel">Administration</div>
  <nav class="nav"><button data-page="settings"><span class="ico">⚙</span><span>Settings & Sync</span></button></nav>
- <div class="sidefoot">Emmchak Formulation Pvt. Ltd.<br>Staff attendance workspace · v1.0</div>
+ <div class="sidefoot">Emmchak Formulation Pvt. Ltd.<br>Staff attendance workspace · v2.0</div>
 </aside>
 <main class="main">
 <header class="topbar"><div class="crumb">WORKSPACE&nbsp; / &nbsp;<b id="crumb">Dashboard</b></div><div class="topright"><div class="analog-clock" aria-label="Live analog clock"><span class="clock-number" style="left:50%;top:13%">12</span><span class="clock-number" style="left:85%;top:50%">3</span><span class="clock-number" style="left:50%;top:87%">6</span><span class="clock-number" style="left:15%;top:50%">9</span><span class="clock-hand hour-hand" id="hourHand"></span><span class="clock-hand minute-hand" id="minuteHand"></span><span class="clock-hand second-hand" id="secondHand"></span><span class="clock-pin"></span></div><div class="clock"><strong id="clock">--:--:--</strong><small id="todayline">Loading date…</small><small style="display:block;margin-top:4px;color:#72d6ce;font-weight:700;letter-spacing:1px">LIVE OFFICE TIME</small></div><div class="avatar">HR</div></div></header>
@@ -237,9 +201,9 @@ td{border-bottom-color:#edf0f7}tbody tr{transition:background .15s ease}tbody tr
  <div class="panel"><div class="reportpaper" id="reportOutput"><div class="empty">Choose a report type and date, then select <b>Generate report</b>.</div></div></div>
 </section>
 <section class="page" id="settings">
- <div class="pagehead"><h1>Settings & Google Sheets Sync</h1><p>Connect the portal to your attendance spreadsheet and configure access.</p></div>
- <div class="panel"><div class="panelhead"><div><h2>Google Sheets connection</h2><p>Connect this GitHub Pages website to your Google Apps Script backend.</p></div><span class="pill p-pending" id="syncBadge">Not connected</span></div><div class="panelbody"><div class="notice">Paste your deployed Google Apps Script Web App URL below. Use the URL ending in /exec. The website itself is hosted by GitHub Pages; Google Apps Script handles Google Sheets access.</div><div class="formrow"><label for="gasWebAppUrl">Google Apps Script Web App URL</label><input id="gasWebAppUrl" type="url" placeholder="https://script.google.com/macros/s/…/exec"></div><div class="actions"><button class="btn primary" onclick="saveSheetUrl()">Save URL & connect</button><button class="btn outline" onclick="syncSheets()">↻ Sync now</button></div><p id="syncMessage" style="font-size:11px;color:var(--muted);margin-top:12px">Enter your Apps Script Web App URL to connect.</p><div class="notice" style="margin-top:15px"><b>Google Sheets tabs:</b> Staff, Attendance, PharmaQuotes, DailyNotes, WorkTasks. Keep EmployeeID and EmployeeName in Attendance so former staff remain identifiable.</div></div></div>
- </section>
+ <div class="pagehead"><h1>Settings & Google Sheets Sync</h1><p>Connect the portal to your attendance spreadsheet and sync across all network systems.</p></div>
+ <div class="panel"><div class="panelhead"><div><h2>Google Sheets connection</h2><p>Connect this GitHub Pages website & Android PWA to your Google Apps Script backend.</p></div><span class="pill p-pending" id="syncBadge">Not connected</span></div><div class="panelbody"><div class="notice">Deploy <b>Code.gs</b> as a Web App (<b>Execute as: Me</b>, <b>Who has access: Anyone</b>), then paste the <b>/exec</b> URL below or set <code>DEFAULT_GAS_URL</code> in <code>code.js</code> so every PC & mobile app connects automatically.</div><div class="formrow"><label for="gasWebAppUrl">Google Apps Script Web App URL</label><input id="gasWebAppUrl" type="url" placeholder="https://script.google.com/macros/s/…/exec"></div><div class="actions"><button class="btn primary" onclick="saveSheetUrl()">Save URL & connect</button><button class="btn outline" onclick="syncSheets()">↻ Sync now</button><button class="btn soft" onclick="copyShareUrl()">⧉ Copy Team Setup Link</button></div><p id="syncMessage" style="font-size:11px;color:var(--muted);margin-top:12px">Enter your Apps Script Web App URL to connect.</p><p id="lastSyncInfo" style="font-size:11px;color:var(--teal);font-weight:650;margin-top:4px"></p><div class="notice" style="margin-top:15px"><b>Multi-device sync:</b> Changes save directly to Google Sheets and auto-refresh across open computers and Android PWAs every 15 seconds and whenever a window is focused.</div></div></div>
+</section>
 </div></main></div>
 <div class="modalback" id="staffModal"><div class="modal"><div class="modalhead"><h3 id="staffModalTitle">Add staff member</h3><button class="btn soft" onclick="closeStaffModal()">✕</button></div><div class="modalbody"><div class="formrow"><label>Full name</label><input id="newName" placeholder="Enter staff name"></div><div class="formrow"><label>Department</label><select id="newDept"><option>Administration</option><option>Accounts</option><option>Quality</option><option>Sales</option><option>HR</option></select></div><input type="hidden" id="editStaffId"></div><div class="modalfoot"><button class="btn outline" onclick="closeStaffModal()">Cancel</button><button class="btn primary" onclick="saveStaff()">Save staff</button></div></div></div>
 <div class="toast" id="toast"></div>
